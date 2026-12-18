@@ -1,0 +1,773 @@
+/* Story Spiral (working title) — a story passed around a circle.
+   Each person records 30 s – 3 min, then it passes to the next seat.
+   Back end: Supabase (tables, turn rules, audio, live updates) + a transcribe function.
+   Add ?mock to the address to play against a stand-in back end in this browser.            */
+{
+const SUPABASE_URL = 'https://hdynfhieomjooqufiypx.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_l1WJcpJgd0dd5Sg5308XyQ_w6oMpVmi'; // publishable: safe in the page; the database rules do the guarding
+
+const $ = id => document.getElementById(id);
+const view = $('view');
+const PLAY = '<svg viewBox="0 0 16 16"><path d="M3.5 1.5l11 6.5-11 6.5z" fill="currentColor"/></svg>';
+const WAVE = '<svg viewBox="0 0 24 24" fill="none" stroke="#1a1714" stroke-width="1.6" stroke-linecap="round"><path d="M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M2 17c2-3 4-3 6 0s4 3 6 0 4-3 6 0" opacity=".5"/></svg>';
+const PAUSE = '<svg viewBox="0 0 16 16"><rect x="3" y="1.5" width="3.6" height="13" fill="currentColor"/><rect x="9.4" y="1.5" width="3.6" height="13" fill="currentColor"/></svg>';
+// Palette (brief): each seat has a voice colour; text uses a readable ink of it; keyword fills are pale.
+const SEAT = ['#EF3A9D', '#3155A4', '#FF4815', '#009B58', '#F9C900', '#008D91', '#65BFEB'];
+const seatColor = seat => SEAT[((seat || 0) % SEAT.length + SEAT.length) % SEAT.length];
+const INK = {'#ef3a9d': '#C91F7E', '#ff4815': '#D23A0C', '#009b58': '#00854B', '#f9c900': '#8C6F00', '#65bfeb': '#1C78AA'};
+const inkOf = c => INK[String(c || '').toLowerCase()] || c || 'var(--ink)';
+const ON = {'#f9c900': '#171717', '#65bfeb': '#171717'};
+const onOf = c => ON[String(c || '').toLowerCase()] || '#FFFFFF';
+const PALE = {'#65e849': '#9BDDAE', '#009e49': '#9BDDAE', '#62a8e5': '#A6D9F2', '#00b5b0': '#9ADBD7', '#008d91': '#9ADBD7', '#ffbf00': '#F9C900', '#ffe800': '#F9D600',
+  '#ff48b0': '#F6BBD5', '#3255a4': '#B3C3E8', '#bc75d1': '#DFC3EB', '#7652a2': '#CDBCE3', '#ff5c24': '#FFBCA6', '#f02832': '#F8AEB1', '#91405c': '#DDB0C0'};
+const pale = b => PALE[String(b || '').toLowerCase()] || b;
+const lum = h => { const n = parseInt(String(h).slice(1), 16); return ((n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114) / 255; };
+const gcol = g => { const c = (GLYPHS[g] || GLYPHS.theme).c; return lum(c) > .62 ? '#171717' : c; };   // a glyph on a pale fill
+// Keywords are marked on first mention in the story; later mentions get only a fine line.
+function storyMarks(list) {
+  const seen = new Set(), out = new Map();
+  [...list].sort((a, b) => a.n - b.n).forEach(s => {
+    const toks = tokens(s.transcript || '');
+    out.set(s.id, autoMarks(toks).map((mk, i) => { if (!mk) return null; const k = toks[i].n; if (seen.has(k)) return {...mk, again: true}; seen.add(k); return mk; }));
+  });
+  return out;
+}
+const MODES = {corpse: 'Exquisite Corpse', collective: 'Collective'};
+const WINDOWS = [[5, '5 min'], [10, '10 min'], [60, '1 hour'], [720, '12 hours'], [1440, '24 hours']];
+
+let toastT;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => t.style.opacity = 0, 3200); }
+const errText = e => (e && (e.message || e.error_description || e.error)) || String(e);
+const getName = () => { try { return localStorage.getItem('bm-name') || ''; } catch (e) { return ''; } };
+const setName = n => { try { localStorage.setItem('bm-name', n); } catch (e) {} };
+
+/* ---------------- back end ---------------- */
+function supabaseApi() {
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {auth: {persistSession: true, autoRefreshToken: true}});
+  const ok = r => { if (r.error) throw r.error; return r.data; };
+  let uid = null;
+  return {
+    async init() {
+      let {data: {session}} = await sb.auth.getSession();
+      if (!session) { const r = await sb.auth.signInAnonymously(); if (r.error) throw r.error; session = r.data.session; }
+      return uid = session.user.id;
+    },
+    uid: () => uid,
+    myCircles: async () => ok(await sb.from('circles').select('*').order('created_at', {ascending: false})),
+    circle: async id => ok(await sb.from('circles').select('*').eq('id', id).maybeSingle()),
+    players: async c => ok(await sb.from('players').select('*').eq('circle_id', c).order('seat')),
+    stories: async c => ok(await sb.from('stories').select('*').eq('circle_id', c).order('created_at', {ascending: false})),
+    allMyStories: async () => ok(await sb.from('stories').select('*').order('updated_at', {ascending: false})),
+    story: async id => ok(await sb.from('stories').select('*').eq('id', id).maybeSingle()),
+    sections: async s => ok(await sb.from('sections').select('*').eq('story_id', s).order('n')),
+    createCircle: async (name, player) => ok(await sb.rpc('create_circle', {p_name: name, p_player: player})),
+    joinCircle: async (code, player) => ok(await sb.rpc('join_circle', {p_code: code, p_player: player})),
+    startStory: async o => ok(await sb.rpc('start_story', {p_circle: o.circle, p_title: o.title, p_prompt: o.prompt, p_mode: o.mode, p_window_minutes: o.window, p_min_sec: 30, p_max_sec: 180, p_max_turns: o.maxTurns || null})),
+    submit: async (story, path, duration, transcript, segments) => ok(await sb.rpc('submit_section', {p_story: story, p_audio_path: path, p_duration: duration, p_transcript: transcript, p_segments: segments || null})),
+    tick: async story => ok(await sb.rpc('tick_story', {p_story: story})),
+    endStory: async story => ok(await sb.rpc('end_story', {p_story: story})),
+    updateTranscript: async (sec, text) => ok(await sb.rpc('update_transcript', {p_section: sec, p_transcript: text})),
+    async upload(path, blob, type) { ok(await sb.storage.from('sections').upload(path, blob, {contentType: type, upsert: false})); },
+    async audioUrl(path) { const r = await sb.storage.from('sections').createSignedUrl(path, 3600); if (r.error) throw r.error; return r.data.signedUrl; },
+    async transcribe(path) {
+      const r = await sb.functions.invoke('transcribe', {body: {path}});
+      if (r.error) { let msg = r.error.message; try { const b = await r.error.context.json(); msg = b.error || msg; } catch (e) {} throw new Error(msg); }
+      if (r.data?.error) throw new Error(r.data.error);
+      return r.data;
+    },
+    watch(tables, cb) {
+      const ch = sb.channel('w' + Math.random().toString(36).slice(2));
+      for (const [table, filter] of tables) ch.on('postgres_changes', {event: '*', schema: 'public', table, ...(filter ? {filter} : {})}, cb);
+      ch.subscribe();
+      return () => sb.removeChannel(ch);
+    },
+  };
+}
+const api = /[?&]mock\b/.test(location.search) && window.mockApi ? window.mockApi() : supabaseApi();
+{ const raw = api.players; api.players = async c => (await raw(c)).map(p => ({...p, color: seatColor(p.seat)})); }
+const setMe = players => { const me = players.find(p => p.user_id === api.uid()); const c = me ? me.color : '#171717'; document.documentElement.style.setProperty('--me', c); document.documentElement.style.setProperty('--me-on', onOf(c)); };
+
+/* ---------------- turn state ---------------- */
+const deadline = st => new Date(st.turn_started_at).getTime() + st.window_minutes * 60000;
+function turnState(st, players) {
+  const me = players.find(p => p.user_id === api.uid());
+  const holder = players.find(p => p.seat === st.turn_seat);
+  const now = Date.now(), d = deadline(st);
+  if (st.status === 'ended') return {kind: 'ended', holder, me};
+  if (st.turn_count > 0 && players.length < 2) return {kind: 'alone', holder, me};   // nobody to pass to yet: it waits for the next person to join
+  if (me && holder && me.seat === holder.seat) return {kind: 'mine', holder, me, left: d - now, wind: d + st.window_minutes * 60000 - now};
+  if (now > d) return {kind: 'open', holder, me, wind: d + st.window_minutes * 60000 - now};
+  return {kind: 'waiting', holder, me, left: d - now};
+}
+const clock = ms => { ms = Math.max(0, ms); const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}:${String(s % 60).padStart(2, '0')}`; };
+function turnLine(ts) {
+  if (ts.kind === 'ended') return 'Complete';
+  if (ts.kind === 'alone') return 'Waiting for someone to join';
+  if (ts.kind === 'mine') return `Your turn · ${clock(ts.left)} left`;
+  if (ts.kind === 'open') return `Open to the circle · catch it`;
+  return `${ts.holder ? ts.holder.name : 'Someone'}'s turn · ${clock(ts.left)}`;
+}
+const pillClass = k => k === 'mine' ? 'pill turn' : k === 'open' ? 'pill open' : 'pill';
+
+/* ---------------- router ---------------- */
+let cleanup = [];
+function leave() { cleanup.forEach(f => { try { f(); } catch (e) {} }); cleanup = []; }
+function every(ms, f) { const t = setInterval(f, ms); cleanup.push(() => clearInterval(t)); }
+async function route() {
+  leave();
+  const h = location.hash.replace(/^#\/?/, '');
+  const [a, b, c] = h.split('/');
+  try {
+    if (a === 'join' && b) return joinView(b);
+    if (a === 'new') return newCircleView();
+    if (a === 'c' && b && c === 'new') return newStoryView(b);
+    if (a === 'c' && b) return circleView(b);
+    if (a === 's' && b && c === 'turn') return turnView(b);
+    if (a === 's' && b) return storyView(b);
+    return homeView();
+  } catch (e) { view.innerHTML = `<p class="err">Something went wrong: ${esc(errText(e))}</p><a class="btn" href="#/">Home</a>`; }
+}
+addEventListener('hashchange', route);
+const go = h => { if (location.hash === h) route(); else location.hash = h; };
+function paintMe() { const n = getName(); $('meBtn').innerHTML = `<i></i>${esc(n || 'Your name')}`; }
+$('meBtn').onclick = () => {
+  view.insertAdjacentHTML('afterbegin', `<form class="invite" id="nameForm" style="margin-top:16px"><div class="field" style="margin:0 0 10px"><label for="nm">Your name in the circle</label><input class="in" id="nm" maxlength="40" value="${esc(getName())}"></div><div><button class="btn">Save</button></div></form>`);
+  $('nameForm').onsubmit = e => { e.preventDefault(); const v = $('nm').value.trim(); if (v) { setName(v); paintMe(); } $('nameForm').remove(); };
+};
+
+/* ---------------- home ---------------- */
+async function homeView() {
+  const [circles, stories] = await Promise.all([api.myCircles(), api.allMyStories()]);
+  const byCircle = {};
+  for (const s of stories) (byCircle[s.circle_id] ||= []).push(s);
+  view.innerHTML = `<h1>Story Spiral</h1>
+    <p class="lede">A story goes out around the circle and comes back changed. Listen to where the last voice left it, then let it come through.</p>
+    ${circles.length ? `<div class="heading"><span>Your circles</span></div>` + circles.map(c => {
+      const ss = byCircle[c.id] || [];
+      return `<a class="item" href="#/c/${c.id}"><span class="t">${esc(c.name)}</span><span class="m">${ss.length ? ss.length + (ss.length === 1 ? ' story' : ' stories') : 'No stories yet'}</span></a>`;
+    }).join('') : '<p class="empty">You’re not in a circle yet. Start one, or open an invite link a friend sent you.</p>'}
+    <div class="row" style="margin-top:26px"><a class="btn" href="#/new">Start a circle</a></div>
+    <p class="note" style="margin-top:34px">Testing alone? Open this page in another browser or a private window: each one is a separate player.</p>`;
+}
+
+/* ---------------- circles ---------------- */
+function newCircleView() {
+  view.innerHTML = `<a class="back" href="#/">← Circles</a><h2>Start a circle</h2><p class="sub">A small group who will pass stories between them.</p>
+    <form id="f"><div class="field"><label for="cn">Circle name</label><input class="in" id="cn" required maxlength="80" placeholder="The Wandering Star"></div>
+    <div class="field"><label for="pn">Your name in the circle</label><input class="in" id="pn" required maxlength="40" value="${esc(getName())}"></div>
+    <p class="err" id="er"></p><div class="row"><button class="btn">Start the circle</button><a class="link" href="#/">Cancel</a></div></form>`;
+  $('f').onsubmit = async e => {
+    e.preventDefault(); const name = $('pn').value.trim(); setName(name); paintMe();
+    try { const c = await api.createCircle($('cn').value.trim(), name); go('#/c/' + c.id); } catch (er) { $('er').textContent = errText(er); }
+  };
+}
+function joinView(code) {
+  try { code = decodeURIComponent(code); } catch (e) {}
+  code = (code.toLowerCase().match(/[0-9a-f]{10}/) || [code.toLowerCase().replace(/[^a-z0-9]/g, '')])[0];   // invite codes are 10 characters; ignore anything pasted onto them
+  view.innerHTML = `<div style="padding-top:18px"><img src="key-mark.png" width="92" height="52" alt=""></div>
+    <h2>You’re invited into a circle</h2><p class="lede">A story is being passed around. Join, and when it comes round to you, carry it on.</p>
+    <form id="f"><div class="field"><label for="pn">Your name in the circle</label><input class="in" id="pn" required maxlength="40" value="${esc(getName())}" autocomplete="nickname"></div>
+    <p class="err" id="er"></p><button class="btn">Join the circle</button></form>`;
+  $('f').onsubmit = async e => {
+    e.preventDefault(); const name = $('pn').value.trim(); setName(name); paintMe();
+    try { const id = await api.joinCircle(code, name); go('#/c/' + id); } catch (er) { $('er').textContent = errText(er); }
+  };
+}
+const inviteUrl = c => `${location.origin}${location.pathname}${location.search}#/join/${c.invite_code}`;
+async function share(title, text, url) {
+  if (navigator.share) { try { await navigator.share({title, url}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch (e) { prompt('Copy this link', url); }
+}
+const stateHtml = (ts, s) => `<span class="state ${ts.kind}" data-st="${s.id}">${ts.holder && ts.kind !== 'ended' ? `<i class="disc" style="background:${ts.holder.color}"></i>` : ''}${esc(turnLine(ts))}</span>`;
+async function circleView(id) {
+  const [c, players, stories] = await Promise.all([api.circle(id), api.players(id), api.stories(id)]);
+  if (!c) { view.innerHTML = '<p class="empty">This circle isn’t open to you.</p><a class="link" href="#/">Home</a>'; return; }
+  setMe(players);
+  const paint = () => {
+    view.innerHTML = `<a class="back" href="#/">← Circles</a>
+      <h2>${esc(c.name)}</h2>
+      <div class="voices">${players.map(p => `<span><i class="disc lg" style="background:${p.color}"></i>${esc(p.name)}${p.user_id === api.uid() ? ' <span style="color:var(--mute)">(you)</span>' : ''}</span>`).join('')}</div>
+      <div class="invite"><span class="k">Invite people in. They join in the order they arrive, which becomes the passing order.</span><code>${esc(inviteUrl(c))}</code><div><button class="link small" id="inv" type="button">Share the invite</button></div></div>
+      <div class="heading"><span>Stories</span><a class="link small" href="#/c/${id}/new">Start a story</a></div>
+      <div id="stories">${stories.length ? stories.map(s => { const ts = turnState(s, players); return `<a class="item" href="#/s/${s.id}"><span class="t">${esc(s.title)}</span>${stateHtml(ts, s)}<span class="m">${MODES[s.mode]} · ${s.turn_count} ${s.turn_count === 1 ? 'section' : 'sections'}</span></a>`; }).join('') : '<p class="empty">No stories yet. Start one, then pass it on.</p>'}</div>`;
+    $('inv').onclick = () => share(c.name, `Join our Medicine Theater circle “${c.name}”`, inviteUrl(c));
+  };
+  cleanup.push(() => { audio.pause(); Ambient.stop(1); });
+  paint();
+  every(1000, () => stories.forEach(s => { const el = view.querySelector(`[data-st="${s.id}"]`); if (el) { const ts = turnState(s, players); el.outerHTML = stateHtml(ts, s); } }));
+  cleanup.push(api.watch([['stories', `circle_id=eq.${id}`], ['players', `circle_id=eq.${id}`]], async () => {
+    const [p2, s2] = await Promise.all([api.players(id), api.stories(id)]); players.splice(0, players.length, ...p2); stories.splice(0, stories.length, ...s2); paint();
+  }));
+}
+function newStoryView(circleId) {
+  let mode = 'corpse', win = 10;
+  view.innerHTML = `<a class="back" href="#/c/${circleId}">← Circle</a><h2>Start a story</h2>
+    <form id="f" style="margin-top:22px">
+      <div class="field"><label for="tt">Title</label><input class="in" id="tt" required maxlength="120" placeholder="The river that appeared"></div>
+      <div class="field"><label for="pr">Where it begins <small>· optional: a first line, a landscape, a question</small></label><input class="in" id="pr" maxlength="300" placeholder="A mysterious river appeared in the town…"></div>
+      <div class="field"><label>How it’s played</label><div class="seg" id="mode">
+        <button type="button" data-v="corpse" aria-pressed="true">Exquisite Corpse</button><button type="button" data-v="collective" aria-pressed="false">Collective</button></div>
+        <small id="modeHelp"></small></div>
+      <div class="field"><label>Time for each turn</label><div class="seg" id="win">${WINDOWS.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === win}">${l}</button>`).join('')}</div>
+        <small>If it runs out, anyone in the circle can catch the story. After twice as long, the wind carries it on.</small></div>
+      <div class="field"><label for="mt">Length <small>· leave empty to keep going round</small></label><input class="in" id="mt" type="number" min="2" max="200" inputmode="numeric" placeholder="Number of turns"></div>
+      <p class="note">Each recording is 30 seconds to 3 minutes. You begin the story.</p>
+      <p class="err" id="er"></p><button class="btn">Start the story</button>
+    </form>`;
+  const help = () => $('modeHelp').textContent = mode === 'corpse' ? 'Each person hears only the section before theirs. The whole story is revealed at the end.' : 'Everyone can follow the whole spiral as it grows.';
+  help();
+  $('mode').onclick = e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.v; $('mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); help(); };
+  $('win').onclick = e => { const b = e.target.closest('button'); if (!b) return; win = +b.dataset.v; $('win').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
+  $('f').onsubmit = async e => {
+    e.preventDefault();
+    try { const st = await api.startStory({circle: circleId, title: $('tt').value.trim(), prompt: $('pr').value.trim(), mode, window: win, maxTurns: +$('mt').value || null}); go('#/s/' + st.id); }
+    catch (er) { $('er').textContent = errText(er); }
+  };
+}
+
+/* ---------------- story ---------------- */
+// Words are spans (for following along and tapping to listen). First mentions of a keyword get a pale
+// fill with its symbol, kept on one line with the word; later mentions get a fine line in that colour.
+function sectionText(s, marks) {
+  const toks = tokens(s.transcript || ''); marks = marks || autoMarks(toks);
+  return toks.map((tk, i) => {
+    const mk = marks[i];
+    if (mk && !mk.again) return `<span class="w hl" data-i="${i}" style="background:${pale(mk.band)}">${glyphSVG(mk.g, gcol(mk.g))}${esc(tk.raw)}</span>`;
+    if (mk) return `<span class="w again" data-i="${i}" style="text-decoration-color:${mk.band}">${esc(tk.raw)}</span>`;
+    return `<span class="w" data-i="${i}">${esc(tk.raw)}</span>`;
+  }).join(' ');
+}
+const playIcon = () => PLAY;
+async function storyView(id) {
+  let st = await api.story(id);
+  if (!st) { view.innerHTML = '<p class="empty">This story isn’t open to you.</p><a class="link" href="#/">Home</a>'; return; }
+  try { await api.tick(id); st = await api.story(id); } catch (e) {}
+  let [players, secs] = await Promise.all([api.players(st.circle_id), api.sections(id)]);
+  const colorOf = s => (players.find(p => p.seat === s.seat) || {}).color || '#999';
+  document.body.classList.add('wide'); cleanup.push(() => document.body.classList.remove('wide'));
+  let spiral = null;
+  const paint = () => {
+    setMe(players);
+    const marks = storyMarks(secs);
+    const rows = [];
+    if (st.prompt) rows.push(`<div class="sec"><div class="who" style="color:var(--mute);font-weight:400">Where it begins</div><div class="prompt">${esc(st.prompt)}</div></div>`);
+    for (let n = 1; n <= st.turn_count; n++) {
+      const s = secs.find(x => x.n === n);
+      if (!s) { rows.push(`<div class="sec hidden"><div class="who"><i class="disc ring"></i><span class="m">Section ${n}</span></div><div class="txt">Hidden until the story is complete.</div></div>`); continue; }
+      const c = colorOf(s);
+      if (s.kind === 'wind') { rows.push(`<div class="sec wind"><div class="who"><i class="disc" style="background:${c}"></i>${esc(s.name || '')} <span class="m">· the turn went untaken</span></div><div class="txt">The wind passed through.</div></div>`); continue; }
+      rows.push(`<div class="sec" data-id="${s.id}"><div class="who">${s.audio_path ? `<button class="pbtn" data-play="${s.id}" style="background:${c};color:${onOf(c)}" aria-label="Listen to ${esc(s.name || 'this part')}">${playIcon(onOf(c))}</button>` : `<i class="disc lg" style="background:${c}"></i>`}<span>${esc(s.name || '')}</span><span class="m">${s.duration ? fmt(s.duration) : 'written'}${s.caught ? ' · caught it' : ''}</span></div>
+        <p class="txt" style="color:${inkOf(c)}">${s.transcript ? sectionText(s, marks.get(s.id)) : '<span style="color:var(--mute);font-style:italic">(voice only)</span>'}</p>
+        ${s.user_id === api.uid() ? `<button class="link small fix" data-edit="${s.id}">Fix my words</button>` : ''}</div>`);
+    }
+    if (!rows.length) rows.push('<p class="empty">Nothing yet. The first voice is on its way.</p>');
+    view.innerHTML = `<a class="back" href="#/c/${st.circle_id}">← Circle</a>
+      <div class="layout"><div class="storyhead"><h2>${esc(st.title)}</h2>
+      <div class="meta"><span>${MODES[st.mode]}</span><span>${st.turn_count}${st.max_turns ? ' of ' + st.max_turns : ''} ${(st.max_turns || st.turn_count) === 1 ? 'section' : 'sections'}</span><span class="dots" aria-label="The circle">${players.map(p => `<i class="disc${p.seat === st.turn_seat && st.status === 'open' ? '' : ''}" title="${esc(p.name)}" style="background:${p.color};${p.seat === st.turn_seat && st.status === 'open' ? 'box-shadow:0 0 0 2px #fff,0 0 0 3px var(--ink)' : ''}"></i>`).join('')}</span></div></div>
+      <div class="strip" id="banner"></div>
+        <div class="stagewrap"><div class="stage"><canvas id="spiral" aria-label="The story as a spiral. Turn around the centre to travel through it; let go and it plays on. Tap to play or stop."></canvas></div><div class="controls" id="ctl"></div></div>
+        <div class="transcript"><div id="secs">${rows.join('')}</div>
+          <div class="row" style="margin:24px 0">${st.status === 'open' && (st.created_by === api.uid()) ? '<button class="link" id="endBtn">End the story</button>' : ''}<button class="link" id="linkBtn">Share this story’s link</button></div></div>
+      </div>`;
+    bannerKey = ''; paintBanner();
+    view.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { const s = secs.find(x => x.id === b.dataset.play); spiral?.jumpTo(s); playSection(s, 0, b); });
+    view.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editWords(secs.find(s => s.id === b.dataset.edit)));
+    $('secs').addEventListener('click', e => { const w = e.target.closest('.w'); if (!w || !spiral) return; const sec = w.closest('.sec'); spiral.seek(sec.dataset.id, +w.dataset.i); });
+    if ($('endBtn')) $('endBtn').onclick = async () => { if (!confirm('End this story for everyone? The whole spiral will be revealed.')) return; try { await api.endStory(id); } catch (e) { toast(errText(e)); } };
+    $('linkBtn').onclick = () => share(st.title, `“${st.title}” in our Medicine Theater circle`, `${location.origin}${location.pathname}${location.search}#/s/${id}`);
+    if (spiral?.dispose) spiral.dispose();
+    spiral = makeSpiral($('spiral'), st, secs, players, $('ctl'), $('secs'), marks);
+  };
+  let bannerKey = '';
+  const paintBanner = () => {
+    const ts = turnState(st, players), b = $('banner'); if (!b) return;
+    // Rebuild only when the state changes; otherwise just tick the clock, so taps are never lost mid-update.
+    const key = ts.kind + ':' + (ts.holder?.seat ?? '') + ':' + st.turn_count + ':' + st.status;
+    const clk = b.querySelector('.clock');
+    const clockText = () => ts.kind === 'mine' ? `${clock(ts.left)} remaining${ts.left < 0 ? ' · the circle can catch it now' : ''}` : ts.kind === 'open' ? `The wind carries it on in ${clock(ts.wind)}` : `${clock(ts.left)} remaining`;
+    if (key === bannerKey && clk) { if (['mine', 'open', 'waiting'].includes(ts.kind)) clk.textContent = clockText(); return; }
+    bannerKey = key;
+    const disc = c => `<i class="disc lg" style="background:${c}"></i>`;
+    let html;
+    if (ts.kind === 'ended') html = `${disc('var(--ink)')}<b>The story is complete.</b><span class="clock">Every voice is revealed.</span>`;
+    else if (ts.kind === 'alone') html = `<i class="disc lg ring"></i><b>Waiting for the next voice.</b><span class="clock">It passes to whoever joins the circle next.</span><span class="act"><button class="btn me-col" id="inviteBtn">Invite someone</button></span>`;
+    else if (ts.kind === 'mine') html = `${disc(ts.me.color)}<b>It’s come round to you.</b><span class="clock">${clockText()}</span><span class="act"><button class="btn me-col" id="goTurn">Take your turn</button></span>`;
+    else if (ts.kind === 'open') html = `${disc(ts.holder?.color || 'var(--ink)')}<b>${esc(ts.holder?.name || 'Someone')} hasn’t taken it.</b><span class="clock">${clockText()}</span>${ts.me ? '<span class="act"><button class="btn me-col" id="goTurn">Catch the story</button></span>' : ''}`;
+    else html = `${disc(ts.holder?.color || 'var(--ink)')}<b>With ${esc(ts.holder?.name || 'someone')}</b><span class="clock">${clockText()}</span><span class="act"><button class="link" id="nudge">Nudge ${esc(ts.holder?.name || '')}</button></span>`;
+    b.innerHTML = html;
+    if ($('goTurn')) $('goTurn').onclick = () => go('#/s/' + id + '/turn');
+    if ($('inviteBtn')) $('inviteBtn').onclick = async () => { const c = await api.circle(st.circle_id); if (c) share(c.name, `Join our Medicine Theater circle “${c.name}” and carry the story on`, inviteUrl(c)); };
+    if ($('nudge')) $('nudge').onclick = () => share(st.title, `The story “${st.title}” is waiting for you`, `${location.origin}${location.pathname}${location.search}#/s/${id}`);
+  };
+  let lastKind = turnState(st, players).kind;
+  const refresh = async () => {
+    [st, players, secs] = await Promise.all([api.story(id), api.players(st.circle_id), api.sections(id)]);
+    const k = turnState(st, players).kind;
+    if (k === 'mine' && lastKind !== 'mine') notifyTurn(st);
+    lastKind = k; paint();
+  };
+  cleanup.push(() => { audio.pause(); Ambient.stop(1); });
+  paint();
+  every(1000, () => { const k = turnState(st, players).kind; if (k !== lastKind) { lastKind = k; paint(); } else paintBanner(); });
+  every(20000, async () => { try { await api.tick(id); } catch (e) {} });
+  cleanup.push(api.watch([['stories', `id=eq.${id}`], ['sections', `story_id=eq.${id}`]], refresh));
+}
+function notifyTurn(st) {
+  document.title = '● Your turn · Story Spiral';
+  toast('It’s come round to you.');
+  try { if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('Your turn', {body: st.title, icon: 'icon-192.png'}); } catch (e) {}
+}
+addEventListener('focus', () => { document.title = 'Story Spiral · Medicine Theater'; });
+function editWords(s) {
+  const el = view.querySelector(`[data-edit="${s.id}"]`).closest('.sec');
+  el.innerHTML = `<div class="field"><label for="ew">Your words</label><textarea class="words" id="ew">${esc(s.transcript || '')}</textarea></div><div class="row"><button class="btn me-col" id="ewSave">Save</button><button class="link" id="ewX">Cancel</button></div>`;
+  $('ewX').onclick = route;
+  $('ewSave').onclick = async () => { try { await api.updateTranscript(s.id, $('ew').value); toast('Saved'); route(); } catch (e) { toast(errText(e)); } };
+}
+
+/* ---------------- playback ---------------- */
+const audio = $('audio');
+let playingId = null, playBtn = null;
+let playReq = 0;
+async function playSection(s, t = 0, btn = null) {
+  if (!s?.audio_path) return;
+  if (playingId === s.id && !audio.paused && !t) { audio.pause(); return; }
+  const my = ++playReq;   // a newer tap wins; older requests quietly drop out
+  try {
+    if (playingId !== s.id) { const u = await api.audioUrl(s.audio_path); if (my !== playReq) return; audio.src = u; playingId = s.id; }
+    await new Promise(r => { if (audio.readyState >= 1) r(); else { audio.onloadedmetadata = r; setTimeout(r, 2000); } });
+    try { audio.currentTime = t; } catch (e) {}
+    await audio.play();
+    if (playBtn) playBtn.innerHTML = PLAY; playBtn = btn; if (btn) btn.innerHTML = PAUSE;
+  } catch (e) { if (e?.name === 'AbortError' || my !== playReq) return; toast('Couldn’t play that: ' + errText(e)); }
+}
+audio.addEventListener('pause', () => { if (playBtn) playBtn.innerHTML = PLAY; });
+audio.addEventListener('play', () => { if (playBtn) playBtn.innerHTML = PAUSE; });
+
+/* ---------------- your turn: record, transcribe, pass it on ---------------- */
+async function turnView(id) {
+  const st = await api.story(id); if (!st) return go('#/');
+  const [players, secs] = await Promise.all([api.players(st.circle_id), api.sections(id)]);
+  const ts = turnState(st, players);
+  if (!(ts.kind === 'mine' || (ts.kind === 'open' && ts.me))) { toast('It isn’t your turn right now.'); return go('#/s/' + id); }
+  const prev = [...secs].reverse().find(s => s.kind === 'voice');
+  const minS = st.min_sec, maxS = st.max_sec;
+  const canRec = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+  setMe(players);
+  const me = players.find(p => p.user_id === api.uid()), myC = me?.color || '#171717';
+  const pc = prev ? (players.find(p => p.seat === prev.seat) || {}).color || '#171717' : null;
+  view.innerHTML = `<a class="back" href="#/s/${id}">← Story</a>
+    <h2>${esc(st.title)}</h2>
+    ${ts.kind === 'open' ? `<p class="sub">You’re catching it from ${esc(ts.holder?.name || 'someone')}.</p>` : ''}
+    ${prev ? `<div class="prev"><div class="k">${prev.audio_path ? `<button class="pbtn" id="prevPlay" style="background:${pc};color:${onOf(pc)}" aria-label="Listen to ${esc(prev.name || 'the last voice')}">${PLAY}</button>` : `<i class="disc lg" style="background:${pc}"></i>`}Where ${esc(prev.name || 'the last voice')} left it</div><p class="txt" style="color:${inkOf(pc)}">${prev.transcript ? sectionText(prev) : '<i>(voice only)</i>'}</p></div>`
+      : st.prompt ? `<div class="prev"><div class="k">Where it begins</div><div class="prompt" style="margin:0">${esc(st.prompt)}</div></div>` : `<div class="prev"><div class="k">You begin the story.</div><div class="prompt" style="margin:0">Start from the middle, if that’s where it finds you.</div></div>`}
+    <div id="stage"></div>`;
+  if ($('prevPlay')) $('prevPlay').onclick = () => playSection(prev, 0, $('prevPlay'));
+  const stage = $('stage');
+  let rec = null, chunks = [], t0 = 0, tick = null, blob = null, type = '', dur = 0, path = null, segments = null;
+  const R = 74, C = 2 * Math.PI * R, minFrac = minS / maxS;
+  const ring = (frac, recording) => {
+    const a = -Math.PI / 2 + 2 * Math.PI * minFrac, mx = 84 + Math.cos(a) * R, my = 84 + Math.sin(a) * R;
+    return `<svg viewBox="0 0 168 168" style="pointer-events:none"><circle cx="84" cy="84" r="${R}" fill="none" stroke="#d9d9d9" stroke-width="1"/>
+      <circle class="prog" cx="84" cy="84" r="${R}" fill="none" stroke="${frac >= minFrac ? myC : '#171717'}" stroke-width="4" stroke-dasharray="${C * frac} ${C}" transform="rotate(-90 84 84)"/>
+      <path d="M${84 + Math.cos(a) * (R - 7)} ${84 + Math.sin(a) * (R - 7)}L${84 + Math.cos(a) * (R + 7)} ${84 + Math.sin(a) * (R + 7)}" stroke="#171717" stroke-width="1.2"/>
+      <circle cx="84" cy="84" r="54" fill="${myC}"/>${recording ? `<rect x="70" y="70" width="28" height="28" fill="${onOf(myC)}"/>` : `<circle cx="84" cy="84" r="12" fill="${onOf(myC)}"/>`}</svg>`;
+  };
+  // move the progress ring in place; never redraw the button while it can be tapped
+  const setRing = frac => { const c = $('rb')?.querySelector('.prog'); if (!c) return; c.setAttribute('stroke-dasharray', `${C * frac} ${C}`); c.setAttribute('stroke', frac >= minFrac ? myC : '#171717'); };
+  function idle(msg) {
+    stage.innerHTML = `<div class="rec"><button class="recbtn" id="rb" aria-label="Start recording">${ring(0, false)}</button><div class="timer">0:00</div>
+      <div class="status">${msg || `Tap and let it come through · ${fmt(minS)} to ${fmt(maxS)}`}</div></div>
+      ${canRec ? '' : '<p class="note" style="text-align:center">This browser can’t record. Upload a memo or write your part.</p>'}
+      ${canRec ? `<label class="ambrow"><input type="checkbox" id="ambRec" ${Ambient.enabled() ? 'checked' : ''}> Ambience while you record · best with headphones</label>` : ''}
+      <div class="alts"><button class="link" id="upIt">Upload a voice memo</button><button class="link" id="writeIt">Write my part instead</button></div>
+      <input type="file" id="upF" accept="audio/*,.m4a,.mp3,.wav,.aac,.caf" hidden>`;
+    $('rb').onclick = start; $('rb').disabled = !canRec;
+    $('writeIt').onclick = () => review(true);
+    $('upIt').onclick = () => $('upF').click();
+    if ($('ambRec')) $('ambRec').onchange = () => Ambient.setEnabled($('ambRec').checked);
+    $('upF').onchange = () => { const f = $('upF').files[0]; if (f) useMemo(f); };
+  }
+  // A voice memo counts just like a recording: same length rules, same review and transcription.
+  async function useMemo(f) {
+    if (f.size > 20 * 1024 * 1024) return idle('That file is over 20 MB. Try a shorter memo.');
+    const d = await new Promise(res => { const a = new Audio(); a.preload = 'metadata'; a.onloadedmetadata = () => res(a.duration); a.onerror = () => res(NaN); a.src = URL.createObjectURL(f); setTimeout(() => res(NaN), 6000); });
+    if (isFinite(d) && d < minS - .5) return idle(`That memo is ${fmt(d)}. Parts need at least ${fmt(minS)}.`);
+    if (isFinite(d) && d > maxS + .5) return idle(`That memo is ${fmt(d)}. Parts can be up to ${fmt(maxS)}: trim it in Voice Memos and try again.`);
+    const ext = (f.name.split('.').pop() || '').toLowerCase();
+    type = f.type && f.type !== 'audio/x-m4a' ? f.type : ({m4a: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav', aac: 'audio/aac', ogg: 'audio/ogg', webm: 'audio/webm', caf: 'audio/x-caf'}[ext] || 'audio/mp4');
+    blob = f; dur = isFinite(d) ? d : 0; review(false);
+  }
+  async function start() {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); } catch (e) { return idle('The microphone is off for this page. Allow it in your browser settings, or write your part.'); }
+    type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+    rec = new MediaRecorder(stream, type ? {mimeType: type} : undefined); chunks = [];
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.onstop = () => { stream.getTracks().forEach(t => t.stop()); type = (rec.mimeType || type || 'audio/webm').split(';')[0]; blob = new Blob(chunks, {type}); review(false); };
+    rec.start(1000); t0 = Date.now();
+    Ambient.start(st.id, (players.find(p => p.user_id === api.uid()) || {}).seat ?? 0, .13, true);
+    stage.innerHTML = `<div class="rec"><button class="recbtn" id="rb" aria-label="Stop recording">${ring(0, true)}</button><div class="timer" id="tm">0:00</div><div class="status" id="ss">Keep going: at least ${fmt(minS)}</div></div>`;
+    let done = false;
+    const finish = e => { e.preventDefault(); if (done) return; if ((Date.now() - t0) / 1000 >= minS) { done = true; stop(); } else toast(`Keep going: at least ${fmt(minS)}`); };
+    $('rb').addEventListener('pointerup', finish); $('rb').addEventListener('click', finish);
+    tick = setInterval(() => {
+      const s = (Date.now() - t0) / 1000;
+      if (!$('tm')) return clearInterval(tick);
+      $('tm').textContent = fmt(s); setRing(Math.min(1, s / maxS));
+      $('ss').textContent = s < minS ? `Keep going: at least ${fmt(minS)}` : s > maxS - 15 ? `${Math.ceil(maxS - s)} seconds left` : 'Tap to finish';
+      if (s >= maxS) stop();
+    }, 200);
+    cleanup.push(() => { clearInterval(tick); Ambient.stop(1); if (rec && rec.state !== 'inactive') rec.stop(); });
+  }
+  function stop() { Ambient.stop(1.5); clearInterval(tick); dur = Math.min(maxS, (Date.now() - t0) / 1000); if (rec.state !== 'inactive') rec.stop(); }
+  async function review(writing) {
+    const url = blob && !writing ? URL.createObjectURL(blob) : null;
+    stage.innerHTML = `${url ? `<div class="player"><button class="pbtn" id="rvPlay" style="background:${myC};color:${onOf(myC)}" aria-label="Play your recording">${PLAY}</button><input type="range" id="rvSeek" min="0" max="1000" value="0" aria-label="Position in your recording"><span class="tm" id="rvTm">0:00</span><audio id="rvA" src="${url}" preload="metadata"></audio></div>` : ''}
+      <div class="field"><label for="tx">${writing ? 'Your part' : 'Your words'} <small id="txs">${writing ? '' : '· Transcribing…'}</small></label><textarea class="words" id="tx" placeholder="${writing ? 'Carry the story on…' : ''}"></textarea></div>
+      ${writing ? '' : '<p class="note">Your recording is sent to OpenAI to be written out. Fix anything before you pass it on.</p>'}
+      <p class="err" id="er"></p>
+      <div class="row"><button class="btn me-col" id="pass">Pass it on</button><button class="link" id="again">${writing ? 'Record instead' : 'Record again'}</button></div>`;
+    if (url) {
+      const a = $('rvA'), sk = $('rvSeek'), tm = $('rvTm'), pbn = $('rvPlay'); let dragging = false;
+      const d = () => isFinite(a.duration) && a.duration ? a.duration : dur || 1;
+      pbn.onclick = () => { if (a.paused) { audio.pause(); a.play().catch(() => {}); } else a.pause(); };
+      a.onplay = () => pbn.innerHTML = PAUSE; a.onpause = a.onended = () => pbn.innerHTML = PLAY;
+      a.ontimeupdate = () => { if (!dragging) sk.value = Math.round(a.currentTime / d() * 1000); tm.textContent = fmt(a.currentTime) + ' / ' + fmt(d()); };
+      a.onloadedmetadata = () => tm.textContent = '0:00 / ' + fmt(d());
+      sk.oninput = () => { dragging = true; tm.textContent = fmt(sk.value / 1000 * d()) + ' / ' + fmt(d()); };
+      sk.onchange = () => { a.currentTime = sk.value / 1000 * d(); dragging = false; };
+      cleanup.push(() => a.pause());
+    }
+    $('again').onclick = () => { blob = null; path = null; segments = null; idle(); };
+    $('pass').onclick = pass;
+    if (writing) { path = null; return; }
+    $('pass').disabled = true;
+    try {
+      const ext = type.includes('mp4') || type.includes('m4a') ? 'm4a' : type.includes('mpeg') ? 'mp3' : type.includes('wav') ? 'wav' : type.includes('aac') ? 'aac' : type.includes('ogg') ? 'ogg' : 'webm';
+      path = `${id}/${api.uid()}/${(crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36))}.${ext}`;
+      await api.upload(path, blob, type);
+      $('pass').disabled = false;
+      try {
+        const r = await api.transcribe(path);
+        segments = r.segments || null;
+        if (!$('tx').value.trim()) $('tx').value = r.text || '';
+        $('txs').textContent = '· Fix anything before you pass it on';
+      } catch (e) { $('txs').textContent = '· Couldn’t transcribe: ' + errText(e) + '. Type a line, or pass it on as voice only.'; }
+    } catch (e) { $('er').textContent = 'The recording didn’t upload: ' + errText(e); $('pass').disabled = false; path = null; }
+  }
+  async function pass() {
+    $('pass').disabled = true;
+    try {
+      await api.submit(id, path, path ? Math.round(dur * 10) / 10 : null, $('tx').value, segments);
+      const s2 = await api.story(id), nxt = players.find(p => p.seat === s2.turn_seat);
+      const nc = nxt?.color || '#171717';
+      stage.innerHTML = `<div class="done"><svg viewBox="0 0 24 24" aria-hidden="true">${(GLYPHS.bird || GLYPHS.spiral).d.replace(/"C"/g, `"${nc}"`)}</svg>
+        <h2 style="margin:0">It’s on its way</h2>
+        <p class="status">${s2.status === 'ended' ? 'That was the last turn. The whole story is revealed.' : players.length < 2 ? 'There’s no one else in the circle yet. It will pass to whoever joins next.' : `Passed to ${esc(nxt?.name || 'the next voice')}. Let them know it’s come round.`}</p>
+        <div class="row" style="justify-content:center">${s2.status === 'ended' ? '' : players.length < 2 ? '<button class="btn" id="invite2">Invite someone</button>' : `<button class="btn" id="tell" style="background:${nc};color:${onOf(nc)}">Tell ${esc(nxt?.name || 'them')}</button>`}<a class="link" href="#/s/${id}">Back to the story</a></div></div>`;
+      if ($('invite2')) $('invite2').onclick = async () => { const c = await api.circle(st.circle_id); if (c) share(c.name, `Join our Medicine Theater circle “${c.name}” and carry the story on`, inviteUrl(c)); };
+      if ($('tell')) $('tell').onclick = () => share(st.title, `The story “${st.title}” has come round to you`, `${location.origin}${location.pathname}${location.search}#/s/${id}`);
+    } catch (e) { $('er').textContent = errText(e); $('pass').disabled = false; }
+  }
+  idle();
+}
+
+// Seconds into the recording for each word: from the transcript's timed segments when there are some.
+function wordTimes(s, toks) {
+  const N = toks.length || 1, out = toks.map((_, i) => s.duration ? i / N * s.duration : 0);
+  if (s.segments?.length) {
+    let wi = 0;
+    s.segments.forEach((seg, j) => {
+      const k = tokens(seg.text || '').length, end = s.segments[j + 1]?.t ?? seg.t + (seg.d || k * .4);
+      for (let q = 0; q < k && wi + q < toks.length; q++) out[wi + q] = seg.t + (q / Math.max(1, k)) * (end - seg.t);
+      wi += k;
+    });
+  }
+  return out;
+}
+
+/* ---------------- the story spiral ----------------
+   A fixed spiral centred in the frame; the words flow along it. Newest at the needle (top),
+   older words wind inward and shrink to coloured dots. Each voice is underlined in its colour.
+   Drag around the centre to travel; the caption shows the sentence under the needle.          */
+/* Scrub: while the spiral turns, the voices play in short grains, reversed going back
+   (the same engine as the Medicine Theater archive). Buffers are kept per section. */
+const Scrub = {
+  ac: null, bufs: new Map(), loading: new Map(), lastT: null, lastId: null, lastAt: 0,
+  ctx() {
+    if (!this.ac) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; try { this.ac = new AC({sampleRate: 22050}); } catch (e) { this.ac = new AC(); } }
+    if (this.ac.state === 'suspended') this.ac.resume().catch(() => {});
+    return this.ac;
+  },
+  load(s) {
+    if (!s?.audio_path || this.bufs.has(s.id) || this.loading.has(s.id)) return;
+    this.loading.set(s.id, (async () => {
+      try {
+        const src = await api.audioUrl(s.audio_path); const ab = await (await fetch(src)).arrayBuffer();
+        const ac = this.ctx(); if (!ac) return;
+        const buf = await new Promise((res, rej) => { const p = ac.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
+        this.bufs.set(s.id, buf);
+      } catch (e) {} finally { this.loading.delete(s.id); }
+    })());
+  },
+  at(s, t) {
+    if (!s || t == null) return; const b = this.bufs.get(s.id); if (!b) { this.load(s); return; }
+    const now = performance.now();
+    if (this.lastT == null || this.lastId !== s.id) { this.lastT = t; this.lastId = s.id; this.lastAt = now; return; }
+    if (now - this.lastAt < 38) return;
+    const d = t - this.lastT; if (Math.abs(d) < .004) { this.lastAt = now; return; }
+    const rate = Math.min(1.9, Math.max(.55, Math.abs(d) / ((now - this.lastAt) / 1000)));
+    this.grain(b, t, rate, d < 0 ? -1 : 1); this.lastT = t; this.lastAt = now;
+  },
+  reset() { this.lastT = null; this.lastId = null; },
+  grain(b, t, rate, dir) {
+    const ac = this.ctx(); if (!ac) return; const sr = b.sampleRate, g = Math.floor(sr * .095);
+    const st = Math.floor(t * sr) - (dir < 0 ? 0 : g);   // forward: the bit just before t; back: the bit just after, reversed
+    if (st < 0 || st + g > b.length) return;
+    const out = ac.createBuffer(1, g, sr), src = b.getChannelData(0), o = out.getChannelData(0);
+    for (let i = 0; i < g; i++) o[i] = (dir < 0 ? src[st + g - 1 - i] : src[st + i]) * Math.sin(Math.PI * i / g);
+    const n = ac.createBufferSource(); n.buffer = out; n.playbackRate.value = rate;
+    const gn = ac.createGain(); gn.gain.value = .85; n.connect(gn); gn.connect(ac.destination); n.start();
+  },
+};
+
+const ICON = {
+  minus: '<svg viewBox="0 0 16 16"><path d="M3 8h10" stroke="#171717" stroke-width="1.4"/></svg>',
+  plus: '<svg viewBox="0 0 16 16"><path d="M3 8h10M8 3v10" stroke="#171717" stroke-width="1.4"/></svg>',
+  fit: '<svg viewBox="0 0 16 16" fill="none" stroke="#171717" stroke-width="1.3"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="1.4" fill="#171717" stroke="none"/></svg>',
+  prev: '<svg viewBox="0 0 16 16"><path d="M3 2v12" stroke="#171717" stroke-width="1.5"/><path d="M14 2L5 8l9 6z" fill="#171717"/></svg>',
+  next: '<svg viewBox="0 0 16 16"><path d="M13 2v12" stroke="#171717" stroke-width="1.5"/><path d="M2 2l9 6-9 6z" fill="#171717"/></svg>',
+};
+function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
+  const own = [];   // torn down when the spiral is rebuilt
+  const ctx = cv.getContext('2d'), F = 17;
+  const colorOf = s => (players.find(p => p.seat === s.seat) || {}).color || '#999';
+  const meas = document.createElement('canvas').getContext('2d');
+  const font = px => `${px}px "Instrument Serif", Georgia, serif`;
+  let items = [], xc = 0, W = 0, H = 0, zf = 1, cur = -1, fitted = true;
+  marksBy = marksBy || storyMarks(secs);
+  function build() {
+    meas.font = font(F); const sp = meas.measureText(' ').width;
+    items = []; let x = 0;
+    for (let n = 1; n <= st.turn_count; n++) {
+      const s = secs.find(q => q.n === n);
+      if (!s) { for (let k = 0; k < 3; k++) { items.push({kind: 'hidden', x: x + 6, w: 12}); x += 18; } x += 14; continue; }
+      const col = colorOf(s);
+      items.push({kind: 'start', s, col, ink: inkOf(col), x: x + 11, w: 22}); x += 30;
+      if (s.kind === 'wind') { const w = meas.measureText('the wind passed through').width; items.push({kind: 'w', s, i: 0, t: 'the wind passed through', w, x: x + w / 2, col, ink: '#a3a3a3', mute: true}); x += w + 24; continue; }
+      const toks = tokens(s.transcript || (s.audio_path ? '(voice)' : ''));
+      const marks = marksBy.get(s.id) || [];
+      const times = wordTimes(s, toks);
+      toks.forEach((tk, i) => {
+        const mk = marks[i] && !marks[i].again ? marks[i] : null;
+        if (mk) { const gw = F * .9; items.push({kind: 'g', s, g: mk.g, band: pale(mk.band), w: gw, x: x + 3 + gw / 2}); x += gw + 5; }
+        const w = meas.measureText(tk.raw).width;
+        items.push({kind: 'w', s, i, t: tk.raw, time: times[i], w, x: x + w / 2, col, ink: inkOf(col), band: mk ? pale(mk.band) : null});
+        x += w + sp;
+      });
+      x += 30;
+    }
+    xc = items.length ? items[items.length - 1].x : 0;
+    fit(); setX(xc);
+  }
+  // Geometry: the needle ring sits near the edge; earlier words wind inward and stop at a clear centre,
+  // where the word under the needle is shown large.
+  const geo = () => { const fs = F * zf, g = fs * 1.55, Rn = Math.max(fs * 3.2, Math.min(W, H) * .44 - fs * .8); return {fs, g, Rn, rh: Math.max(Math.min(W, H) * .2, 48)}; };
+  // fit-to-story: choose the size that lets the whole story wind from the needle down to the centre
+  function fitZoom() {
+    if (!W || items.length < 2) return 1.6;
+    const L = items[items.length - 1].x - items[0].x; let z = 1.4;
+    for (let k = 0; k < 6; k++) { const fs = F * z, Rn = Math.min(W, H) * .44 - fs * .8, rh = Math.max(Math.min(W, H) * .2, 48); z = Math.sqrt(2 * Math.PI * Rn * Rn * Math.log(Rn / (rh * 1.12)) / (1.55 * F * L)); z = Math.min(2.4, Math.max(.92, z)); }
+    return z;
+  }
+  function fit() { zf = fitZoom(); fitted = true; }
+  function place(dx) {
+    const {g, Rn} = geo(), u = dx * zf; let phi, rho, lam;
+    if (u >= 0) { phi = (-Rn + Math.sqrt(Rn * Rn + g * u / Math.PI)) * (2 * Math.PI / g); rho = Rn + g * phi / (2 * Math.PI); lam = 1; }
+    else { phi = u / Rn; rho = Rn * Math.exp(phi * g / (2 * Math.PI * Rn)); lam = rho / Rn; }
+    const a = -Math.PI / 2 + phi; return {x: W / 2 + rho * Math.cos(a), y: H / 2 + rho * Math.sin(a), a, lam, rho};
+  }
+  const idxAt = x => { let lo = 0, hi = items.length - 1; if (hi < 0) return -1; if (x < items[0].x) return 0; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (items[m].x <= x) lo = m; else hi = m - 1; } return lo; };
+  function setX(x) {
+    xc = Math.max(items[0]?.x ?? 0, Math.min(items[items.length - 1]?.x ?? 0, x));
+    let k = idxAt(xc); while (items[k] && items[k].kind !== 'w' && items[k + 1]) k++;
+    if (k !== cur) { cur = k; follow(); if (items[k]?.s) { Ambient.voice(items[k].s.seat); Scrub.load(items[k].s); const nx = nextVoice(items[k].s); if (nx) Scrub.load(nx); } paintPlay(); }
+    draw();
+  }
+  // the transcript follows the needle
+  let lastEl = null;
+  function follow() {
+    const it = items[cur]; if (lastEl) lastEl.classList.remove('now'); lastEl = null;
+    if (!it || !it.s || it.kind !== 'w' || !list) return;
+    const el = list.querySelector(`.sec[data-id="${it.s.id}"] .w[data-i="${it.i}"]`); if (!el) return;
+    el.classList.add('now'); lastEl = el;
+    if (isMine() && matchMedia('(min-width:980px)').matches) { const r = el.getBoundingClientRect(); if (r.top < 90 || r.bottom > innerHeight - 40) el.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+  }
+  // seconds into a section's recording under the needle (null where there's no voice)
+  function timeAt(x) {
+    const k = idxAt(x), it = items[k]; if (!it || !it.s?.audio_path) return null;
+    if (it.kind === 'start') return 0;
+    let a = k; while (items[a] && items[a].time == null && a > 0 && items[a].s === it.s) a--;
+    let n = k + 1; while (items[n] && items[n].s === it.s && items[n].time == null) n++;
+    const A = items[a], N = items[n];
+    if (!A || A.s !== it.s || A.time == null) return 0;
+    if (N && N.s === it.s && N.time != null && N.x > A.x) return A.time + (N.time - A.time) * Math.min(1, Math.max(0, (x - A.x) / (N.x - A.x)));
+    return A.time;
+  }
+  function xAtTime(s, t) {
+    let best = null;
+    for (let k = 0; k < items.length; k++) {
+      const it = items[k]; if (it.s !== s || it.time == null) continue;
+      if (it.time <= t) best = k; else { if (best == null) return it.x; const a = items[best]; return a.x + (it.x - a.x) * ((t - a.time) / Math.max(.001, it.time - a.time)); }
+    }
+    return best == null ? null : items[best].x;
+  }
+  const voiced = () => [...new Set(items.filter(i => i.s?.audio_path).map(i => i.s))];
+  const sections = () => [...new Set(items.filter(i => i.s).map(i => i.s))];
+  const nextVoice = s => { const v = voiced(); return v[v.indexOf(s) + 1] || null; };
+  const startX = s => items.find(i => i.s === s)?.x;
+  const sectionHere = () => { const it = items[idxAt(xc)]; return it?.s || items[cur]?.s || null; };
+  const isMine = () => !audio.paused && voiced().some(s => s.id === playingId);
+  // play from the needle; at the end of one voice, run on into the next
+  function playHere(fromScrub) {
+    const s = sectionHere(); if (!s?.audio_path && fromScrub) return;
+    if (!s?.audio_path) { const v = voiced().find(q => startX(q) >= xc); if (v) { setX(startX(v)); return playSection(v, 0); } return toast('No voice here. Turn to a recorded part.'); }
+    const v = voiced(); if (s === v[v.length - 1] && xc >= items[items.length - 1].x - 1) { if (fromScrub) return; const f = v[0]; setX(startX(f)); return playSection(f, 0); }
+    playSection(s, Math.max(0, timeAt(xc) ?? 0));
+  }
+  const onEnded = () => { const s = voiced().find(q => q.id === playingId); const nx = s && nextVoice(s); if (nx && !drag) { setX(startX(nx)); playSection(nx, 0); } else if (!nx) Ambient.outro(); };
+  audio.addEventListener('ended', onEnded); own.push(() => audio.removeEventListener('ended', onEnded));
+  // controls: zoom out · fit · zoom in | previous voice · play · next voice | ambience
+  ctl.innerHTML = `<div class="grp"><button class="cbtn" id="zo" aria-label="Zoom out">${ICON.minus}</button><button class="cbtn" id="zfit" aria-label="Fit the whole story">${ICON.fit}</button><button class="cbtn" id="zi" aria-label="Zoom in">${ICON.plus}</button></div>
+    <span class="sep"></span>
+    <div class="grp"><button class="cbtn" id="pv" aria-label="Previous voice">${ICON.prev}</button><button class="cbtn play" id="pp" aria-label="Play from the needle"></button><button class="cbtn" id="nx" aria-label="Next voice">${ICON.next}</button></div>
+    <span class="sep"></span>
+    <button class="amb" id="amb" aria-pressed="true">${WAVE}<span>Ambience</span></button>`;
+  const pb = $('pp');
+  function paintPlay() {
+    const c = items[cur]?.s ? colorOf(items[cur].s) : '#171717', on = isMine();
+    pb.style.setProperty('--cur', c); pb.style.color = onOf(c); pb.innerHTML = on ? PAUSE : PLAY; pb._on = on;
+    pb.setAttribute('aria-label', on ? 'Pause' : 'Play from the needle');
+  }
+  const zoomBy = k => { zf = Math.min(3.2, Math.max(.5, zf * k)); fitted = false; draw(); };
+  $('zo').onclick = () => zoomBy(1 / 1.3); $('zi').onclick = () => zoomBy(1.3);
+  $('zfit').onclick = () => { fit(); setX(items[items.length - 1]?.x ?? 0); };
+  const jump = dir => {
+    const ss = sections(), s = sectionHere(); let k = ss.indexOf(s);
+    if (dir < 0 && s && xc - startX(s) > 40) k += 1;   // a little way in: back to this voice's start
+    const t = ss[Math.max(0, Math.min(ss.length - 1, k + dir))]; if (!t) return;
+    const was = isMine(); setX(startX(t)); if (was) { if (t.audio_path) playSection(t, 0); else audio.pause(); }
+  };
+  $('pv').onclick = () => jump(-1); $('nx').onclick = () => jump(1);
+  pb.onclick = () => { Scrub.ctx(); if (isMine()) audio.pause(); else playHere(); };
+  const ab = $('amb'), paintAmb = () => { ab.setAttribute('aria-pressed', Ambient.enabled()); ab.querySelector('span').textContent = Ambient.enabled() ? 'Ambience' : 'Ambience off'; };
+  paintAmb(); ab.onclick = () => { Ambient.setEnabled(!Ambient.enabled()); paintAmb(); if (Ambient.enabled() && isMine()) Ambient.start(st.id, sectionHere()?.seat ?? 0, .22, true); };
+  function draw() {
+    if (!W) return;
+    const ink = '#171717', guide = '#e4e4e4';
+    const {fs, g, Rn, rh} = geo(); ctx.clearRect(0, 0, W, H);
+    const rMax = Math.hypot(W, H) / 2 + 30;
+    // the path, only where the story is (no empty rings), just inside the words
+    if (items.length > 1) {
+      ctx.strokeStyle = guide; ctx.lineWidth = 1; ctx.beginPath(); let started = false;
+      const x0 = items[0].x - 10, x1 = items[items.length - 1].x + 10, step = Math.max(2, 5 / zf);
+      for (let x = x0; x <= x1; x += step) {
+        const q = place(x - xc); if (q.rho < rh * .95 || q.rho > rMax) { started = false; continue; }
+        const r = q.rho - fs * q.lam * .7, X = W / 2 + r * Math.cos(q.a), Y = H / 2 + r * Math.sin(q.a);
+        if (!started) { ctx.moveTo(X, Y); started = true; } else ctx.lineTo(X, Y);
+      }
+      ctx.stroke();
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let n = 0; n < items.length; n++) {
+      const it = items[n], q = place(it.x - xc); if (q.rho > rMax || q.rho < rh) continue;
+      const fade = Math.min(1, (q.rho - rh) / (rh * .45));
+      const px = fs * q.lam; ctx.globalAlpha = fade;
+      if (it.kind === 'hidden') { ctx.fillStyle = '#cfcfcf'; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.2, px * .2), 0, 7); ctx.fill(); continue; }
+      if (it.kind === 'start') { const z = Math.max(3, Math.min(11, px * .62)); ctx.fillStyle = it.col; ctx.beginPath(); ctx.arc(q.x, q.y, z, 0, 7); ctx.fill(); continue; }
+      if (px < 4) { if (n % 2 === 0) { ctx.fillStyle = it.band || it.ink; ctx.globalAlpha = fade * .55; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(.8, px * .3), 0, 7); ctx.fill(); } continue; }
+      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.a + Math.PI / 2); const sc = zf * q.lam; ctx.scale(sc, sc);
+      if (it.kind === 'g') { ctx.fillStyle = it.band; ctx.fillRect(-it.w / 2 - 3, -F * .56, it.w + 6, F * 1.1); ctx.drawImage(glyphImg(it.g, gcol(it.g)), -it.w / 2 + 1, -it.w / 2 + 1, it.w - 2, it.w - 2); ctx.restore(); continue; }
+      if (it.band) { ctx.fillStyle = it.band; ctx.fillRect(-it.w / 2 - 3, -F * .56, it.w + 6, F * 1.1); }
+      ctx.fillStyle = it.band ? ink : it.ink; ctx.font = font(F); ctx.fillText(it.t, 0, 1);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    // the playhead: a fine line and a point, just outside the needle ring
+    const ty = H / 2 - Rn - fs * .78;
+    ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(W / 2, ty); ctx.lineTo(W / 2, ty - 13); ctx.stroke();
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(W / 2, ty - 16, 3.2, 0, 7); ctx.fill();
+    // the centre: the word under the needle, large, in the speaker's ink
+    const it = items[cur];
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    if (it && it.s && it.kind === 'w') {
+      const word = it.mute ? '~' : it.t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') || it.t;
+      let size = Math.min(rh * .62, 72); ctx.font = font(size); const wd = ctx.measureText(word).width; if (wd > rh * 1.6) { size *= rh * 1.6 / wd; ctx.font = font(size); }
+      ctx.fillStyle = it.ink; ctx.fillText(word, W / 2, H / 2 + size * .18);
+      ctx.font = `400 ${Math.max(11, Math.min(13, rh * .12))}px Inter, Helvetica, sans-serif`; ctx.fillStyle = '#6b6b6b';
+      const t = timeAt(xc); ctx.fillText(`${it.s.name || ''}${t != null ? ' · ' + fmt(t) : ''}`, W / 2, H / 2 + size * .18 + Math.max(20, size * .42));
+    } else if (!items.length) {
+      ctx.font = `italic ${Math.min(rh * .3, 30)}px "Instrument Serif", Georgia, serif`; ctx.fillStyle = '#6b6b6b';
+      ctx.fillText('The first voice', W / 2, H / 2 - 4); ctx.fillText('is on its way', W / 2, H / 2 + Math.min(rh * .3, 30));
+    }
+  }
+  window.__redrawSpiral = draw; own.push(() => { if (window.__redrawSpiral === draw) window.__redrawSpiral = null; });
+  function resize() { const r = devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight; if (!W) return; cv.width = W * r; cv.height = H * r; ctx.setTransform(r, 0, 0, r, 0, 0); if (fitted) fit(); draw(); }
+  let drag = null, vel = 0, inertia = false, wasPlaying = false, alive = true; const ang = (x, y) => Math.atan2(y - H / 2, x - W / 2);
+  const scrubHere = () => { const s = sectionHere(); if (s) Scrub.at(s, timeAt(xc)); };
+  function settle() { Scrub.reset(); wasPlaying = false; playHere(true); }
+  // pinch to zoom (two fingers); one finger turns
+  const pts = new Map(); let pinch = null;
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x: e.offsetX, y: e.offsetY});
+    if (pts.size === 2) { const [p1, p2] = [...pts.values()]; pinch = {d: Math.hypot(p1.x - p2.x, p1.y - p2.y), z: zf}; drag = null; return; }
+    Scrub.ctx(); inertia = false; vel = 0;
+    if (isMine()) { wasPlaying = true; audio.pause(); }
+    drag = {a: ang(e.offsetX, e.offsetY), t: performance.now(), x0: e.offsetX, y0: e.offsetY, t0: performance.now(), moved: 0};
+  });
+  cv.addEventListener('pointermove', e => {
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, {x: e.offsetX, y: e.offsetY});
+    if (pinch && pts.size === 2) { const [p1, p2] = [...pts.values()]; zf = Math.min(3.2, Math.max(.5, pinch.z * Math.hypot(p1.x - p2.x, p1.y - p2.y) / pinch.d)); fitted = false; draw(); return; }
+    if (!drag || Math.hypot(e.offsetX - W / 2, e.offsetY - H / 2) < 16) return;
+    const a = ang(e.offsetX, e.offsetY); let da = a - drag.a; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
+    const dx = -da * geo().Rn / zf, now = performance.now(), dt = Math.max(8, now - drag.t);
+    drag.moved = Math.max(drag.moved, Math.hypot(e.offsetX - drag.x0, e.offsetY - drag.y0)); if (drag.moved < 6) { drag.a = a; return; }
+    setX(xc + dx); vel = vel * .6 + (dx / dt) * .4; drag.a = a; drag.t = now; scrubHere();
+  });
+  const up = e => {
+    pts.delete(e.pointerId); if (pinch) { if (pts.size < 2) pinch = null; return; }
+    if (!drag) return; const tap = drag.moved < 6 && performance.now() - drag.t0 < 400; drag = null;
+    if (tap) { Scrub.reset(); if (wasPlaying) { wasPlaying = false; Ambient.stop(); } else playHere(); return; }   // tap: stop, or play from the needle
+    if (Math.abs(vel) > .08) inertia = true; else settle();                                                       // turn and let go: it plays on from there
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  let wheelT = null;
+  cv.addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey) { zoomBy(Math.exp(-e.deltaY * .01)); } else { Scrub.ctx(); if (isMine()) audio.pause(); setX(xc + e.deltaY * .6); scrubHere(); clearTimeout(wheelT); wheelT = setTimeout(settle, 350); } }, {passive: false});
+  function tick() {
+    if (!alive) return; requestAnimationFrame(tick);
+    if (inertia) { vel *= .94; if (Math.abs(vel) < .01) { inertia = false; vel = 0; settle(); } else { setX(xc + vel * 16); scrubHere(); } return; }
+    if (!drag && isMine()) { const s = voiced().find(q => q.id === playingId), x = s && xAtTime(s, audio.currentTime); if (x != null && Math.abs(x - xc) > .3) setX(x); }
+    const on = isMine(); if (on !== pb._on) { paintPlay(); if (on) Ambient.start(st.id, sectionHere()?.seat ?? 0, .22, true); else if (!drag && !inertia && !wasPlaying && !audio.ended) Ambient.stop(); }
+  }
+  requestAnimationFrame(tick); own.push(() => { alive = false; });
+  const ro = new ResizeObserver(resize); ro.observe(cv); own.push(() => ro.disconnect());
+  if (document.fonts) document.fonts.ready.then(() => { if (alive) build(); });
+  build(); resize(); paintPlay();
+  const dispose = () => own.forEach(f => { try { f(); } catch (e) {} });
+  cleanup.push(dispose);
+  return {
+    draw, dispose,
+    jumpTo(s) { const x = startX(s); if (x != null) setX(x); },
+    seek(secId, i) { const it = items.find(q => q.kind === 'w' && q.s?.id === secId && q.i === i); if (!it) return; Scrub.ctx(); setX(it.x); if (it.s.audio_path) playSection(it.s, Math.max(0, (it.time || 0) - .15)); },
+  };
+}
+
+/* ---------------- start ---------------- */
+(async () => {
+  paintMe();
+  try { await api.init(); }
+  catch (e) { view.innerHTML = `<p class="err">Couldn’t open the circle: ${esc(errText(e))}</p><p class="note">If this keeps happening, anonymous sign-ins may be turned off in Supabase.</p>`; return; }
+  route();
+})();
+}
