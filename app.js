@@ -573,12 +573,12 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   }
   // Geometry: the needle ring sits near the edge; earlier words wind inward and stop at a clear centre,
   // where the word under the needle is shown large.
-  const geo = () => { const fs = F * zf, g = fs * 1.55, Rn = Math.max(fs * 3.2, Math.min(W, H) * .44 - fs * .8); return {fs, g, Rn, rh: Math.max(Math.min(W, H) * .2, 48)}; };
+  const geo = () => { const fs = F * zf, g = fs * 1.55, Rn = Math.max(fs * 3.2, Math.min(W, H) * .44 - fs * .8); return {fs, g, Rn, rh: Math.max(Math.min(W, H) * .135, 40)}; };
   // fit-to-story: choose the size that lets the whole story wind from the needle down to the centre
   function fitZoom() {
     if (!W || items.length < 2) return 1.6;
     const L = items[items.length - 1].x - items[0].x; let z = 1.4;
-    for (let k = 0; k < 6; k++) { const fs = F * z, Rn = Math.min(W, H) * .44 - fs * .8, rh = Math.max(Math.min(W, H) * .2, 48); z = Math.sqrt(2 * Math.PI * Rn * Rn * Math.log(Rn / (rh * 1.12)) / (1.55 * F * L)); z = Math.min(2.4, Math.max(.92, z)); }
+    for (let k = 0; k < 6; k++) { const fs = F * z, Rn = Math.min(W, H) * .44 - fs * .8, rh = Math.max(Math.min(W, H) * .135, 40); z = Math.sqrt(2 * Math.PI * Rn * Rn * Math.log(Rn / (rh * 1.12)) / (1.55 * F * L)); z = Math.min(2.4, Math.max(.92, z)); }
     return z;
   }
   function fit() { zf = fitZoom(); fitted = true; }
@@ -682,7 +682,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (let n = 0; n < items.length; n++) {
       const it = items[n], q = place(it.x - xc); if (q.rho > rMax || q.rho < rh) continue;
-      const fade = Math.min(1, (q.rho - rh) / (rh * .45));
+      const fade = Math.min(1, (q.rho - rh) / (rh * .35));
       const px = fs * q.lam; ctx.globalAlpha = fade;
       if (it.kind === 'hidden') { ctx.fillStyle = '#cfcfcf'; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.2, px * .2), 0, 7); ctx.fill(); continue; }
       if (it.kind === 'start') { const z = Math.max(3, Math.min(11, px * .62)); ctx.fillStyle = it.col; ctx.beginPath(); ctx.arc(q.x, q.y, z, 0, 7); ctx.fill(); continue; }
@@ -703,10 +703,10 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     if (it && it.s && it.kind === 'w') {
       const word = it.mute ? '~' : it.t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') || it.t;
-      let size = Math.min(rh * .62, 72); ctx.font = font(size); const wd = ctx.measureText(word).width; if (wd > rh * 1.6) { size *= rh * 1.6 / wd; ctx.font = font(size); }
+      let size = Math.min(rh * .78, 64); ctx.font = font(size); const wd = ctx.measureText(word).width; if (wd > rh * 1.75) { size *= rh * 1.75 / wd; ctx.font = font(size); }
       ctx.fillStyle = it.ink; ctx.fillText(word, W / 2, H / 2 + size * .18);
       ctx.font = `400 ${Math.max(11, Math.min(13, rh * .12))}px Inter, Helvetica, sans-serif`; ctx.fillStyle = '#6b6b6b';
-      const t = timeAt(xc); ctx.fillText(`${it.s.name || ''}${t != null ? ' · ' + fmt(t) : ''}`, W / 2, H / 2 + size * .18 + Math.max(20, size * .42));
+      const t = timeAt(xc); ctx.fillText(`${it.s.name || ''}${t != null ? ' · ' + fmt(t) : ''}`, W / 2, H / 2 + size * .18 + Math.max(16, size * .38));
     } else if (!items.length) {
       ctx.font = `italic ${Math.min(rh * .3, 30)}px "Instrument Serif", Georgia, serif`; ctx.fillStyle = '#6b6b6b';
       ctx.fillText('The first voice', W / 2, H / 2 - 4); ctx.fillText('is on its way', W / 2, H / 2 + Math.min(rh * .3, 30));
