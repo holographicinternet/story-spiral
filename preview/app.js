@@ -204,7 +204,8 @@ async function homeView() {
   const states = stories.filter(st => people[st.circle_id]).map(st => ({st, ts: turnState(st, people[st.circle_id])}));
   const waiting = states.filter(({ts}) => ts.kind === 'mine');
   const circleOf = id => circles.find(c => c.id === id) || {};
-  const tone = id => CIRCLE_TONES[(hashStr(id) >>> 0) % CIRCLE_TONES.length];
+  const order = [...circles].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id).localeCompare(String(b.id))).map(c => c.id);   // oldest first, so a circle keeps its colour as new ones arrive
+  const tone = id => CIRCLE_TONES[Math.max(0, order.indexOf(id)) % CIRCLE_TONES.length];
   const toneVars = id => { const [pale, bright, on] = tone(id); return `--cc:${pale};--cb:${bright};--con:${on}`; };
   const timeLeft = ts => !isFinite(ts.left) ? 'No time limit' : ts.left <= 0 ? 'Time’s up' : `${clock(ts.left)} left`;
   view.innerHTML = `
@@ -228,7 +229,8 @@ async function homeView() {
   every(1000, () => states.forEach(({st}) => { const el = view.querySelector(`[data-st="${st.id}"]`); if (el) el.outerHTML = stateHtml(turnState(st, people[st.circle_id]), st); }));
 }
 // each circle keeps one light Riso tone (and a bright one for its "your turn" card)
-const CIRCLE_TONES = [['#FFF1A6', '#FFE017', '#0d0d0d'], ['#FDD3E6', '#FF48B0', '#0d0d0d'], ['#D2E0F6', '#3255A4', '#FFFFFF'], ['#CDEBD7', '#00A95C', '#0d0d0d'], ['#FFDCCC', '#FF6C2F', '#0d0d0d'], ['#CBEDEA', '#00838A', '#FFFFFF']];
+// the primaries lead (yellow, red, blue), in turn, so neighbouring circles never share a colour
+const CIRCLE_TONES = [['#FFF0A0', '#FFDD00', '#0d0d0d'], ['#FFD3C6', '#FF4815', '#0d0d0d'], ['#D0DDF4', '#1F4FB8', '#FFFFFF']];
 const hashStr = s => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h; };
 
 /* ---------------- circles ---------------- */
