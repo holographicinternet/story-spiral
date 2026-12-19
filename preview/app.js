@@ -208,24 +208,30 @@ async function homeView() {
   const tone = id => CIRCLE_TONES[Math.max(0, order.indexOf(id)) % CIRCLE_TONES.length];
   const toneVars = id => { const [pale, bright, on] = tone(id); return `--cc:${pale};--cb:${bright};--con:${on}`; };
   const timeLeft = ts => !isFinite(ts.left) ? 'No time limit' : ts.left <= 0 ? 'Time’s up' : `${clock(ts.left)} left`;
+  // Home as a small library: each circle is a volume, its stories the table of contents.
+  const roman = n => { let r = '', v = n; for (const [a, b] of [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]) while (v >= a) { r += b; v -= a; } return r; };
+  const toldBy = ps => { const n = ps.map(p => `<span style="color:${inkOf(p.color)}">${esc(p.name)}</span>`); return n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' &amp; ' + n[n.length - 1]; };
+  const where = ts => ts.kind === 'ended' ? '<span class="fin">fin.</span>' : ts.kind === 'mine' ? '<b>your turn</b>' : ts.kind === 'alone' ? 'awaiting a voice' : ts.kind === 'passing' ? 'passing on' : `${esc(ts.holder?.name || 'someone')}’s turn`;
+  const vols = order.slice().reverse().filter(id => circles.some(c => c.id === id));   // newest volume first
   view.innerHTML = `
-    ${waiting.length ? `<section class="hm-next"><div class="hm-k">Waiting for you</div>
+    ${waiting.length ? `<section class="hm-next"><div class="hm-k">A story waits for your voice</div>
       ${waiting.map(({st, ts}) => `<a class="nextcard" href="#/s/${st.id}/turn">
         <span class="nc-circle">${esc(circleOf(st.circle_id).name || '')}</span>
         <span class="nc-title">${esc(st.title)}</span>
         <span class="nc-foot"><span class="nc-time">${esc(timeLeft(ts))}</span><span class="nc-go">Take your turn <span aria-hidden="true">→</span></span></span></a>`).join('')}</section>` : ''}
-    <section class="hm-circles"><div class="hm-k">Your circles</div>
-    ${circles.map(c => {
-      const ss = states.filter(x => x.st.circle_id === c.id), open = ss.filter(x => x.ts.kind !== 'ended'), done = ss.length - open.length;
-      return `<div class="ccard" data-c="${c.id}" style="${toneVars(c.id)}">
-        <a class="cc-name" href="#/c/${c.id}">${esc(c.name)}</a>
-        <div class="cc-voices">${people[c.id].map(p => `<span><i class="disc" style="background:${p.color}"></i>${esc(p.name)}</span>`).join('')}</div>
-        ${open.length ? `<div class="cc-stories">${open.map(({st, ts}) => `<a class="cc-st" href="#/s/${st.id}"><span class="t">${esc(st.title)}</span>${stateHtml(ts, st)}</a>`).join('')}</div>` : '<p class="cc-none">No story going round right now.</p>'}
-        <div class="cc-foot">${done ? `<a href="#/archive">${done} finished</a>` : '<span></span>'}<a href="#/c/${c.id}/new">Start a story</a></div>
-      </div>`;
+    <section class="hm-circles"><div class="hm-k">Your library</div>
+    ${vols.map(id => {
+      const c = circleOf(id), ss = states.filter(x => x.st.circle_id === id).sort((a, b) => String(a.st.created_at).localeCompare(String(b.st.created_at)));
+      return `<article class="vol" data-c="${id}" style="${toneVars(id)}"><div class="vol-in">
+        <div class="vol-no">Volume ${roman(order.indexOf(id) + 1)}</div>
+        <a class="vol-title" href="#/c/${id}">${esc(c.name)}</a>
+        <div class="vol-by">told by ${toldBy(people[id])}</div>
+        ${ss.length ? `<ol class="toc">${ss.map(({st, ts}, k) => `<li><a href="#/s/${st.id}${ts.kind === 'mine' ? '/turn' : ''}"><span class="n">${roman(k + 1)}.</span><span class="t">${esc(st.title)}</span><span class="lead" aria-hidden="true"></span><span class="w">${where(ts)}</span></a></li>`).join('')}</ol>` : '<p class="vol-empty">Its first story is yet to be told.</p>'}
+        <a class="vol-new" href="#/c/${id}/new">Begin a new story</a>
+      </div></article>`;
     }).join('')}</section>
     <p class="hm-links"><a class="link small" href="#/archive">The archive</a><a class="link small" href="#/new">Start a new circle</a></p>`;
-  view.querySelectorAll('.ccard').forEach(card => card.addEventListener('click', e => { if (!e.target.closest('a')) go('#/c/' + card.dataset.c); }));
+  view.querySelectorAll('.vol').forEach(card => card.addEventListener('click', e => { if (!e.target.closest('a')) go('#/c/' + card.dataset.c); }));
   every(1000, () => states.forEach(({st}) => { const el = view.querySelector(`[data-st="${st.id}"]`); if (el) el.outerHTML = stateHtml(turnState(st, people[st.circle_id]), st); }));
 }
 // each circle keeps one light Riso tone (and a bright one for its "your turn" card)
