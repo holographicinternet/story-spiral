@@ -791,7 +791,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   const meas = document.createElement('canvas').getContext('2d');
   const TYPE = LOOK === 'type', PV = LOOK === 'pervette';   // Pervette: black on pink, hot-pink and black bands, a bookish serif
   const HOT = '#FF3E9E', PLACE = '#62A8E5';
-  const pvBand = b => !b ? null : b === PLACE ? '#0d0d0d' : (b === '#65E849' || b === '#FFE800') ? '#FFFFFF' : HOT;   // places black, objects and themes white, characters hot pink
+  const pvBand = b => !b ? null : b === PLACE ? '#0d0d0d' : (b === '#65E849' || b === '#FFE800') ? '#F8BFD7' : HOT;   // on the white disc: places black, objects and themes pale pink, characters hot pink
   const font = px => PV ? `400 ${px * 1.12}px Newsreader, Georgia, serif` : TYPE ? `400 ${px}px "Courier Prime", "Courier New", monospace` : `400 ${px}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the spiral sets its words in a sans (or the typewriter face)
   const serif = px => PV ? `italic 400 ${px * .98}px "Playfair Display", Georgia, serif` : TYPE ? `400 ${px * .8}px "Courier Prime", "Courier New", monospace` : `400 ${px * .74}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the centre word in the spiral's own face
   let items = [], xc = 0, W = 0, H = 0, zf = 1, cur = -1, dpr = 1;
@@ -812,7 +812,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
         const mk = marks[i] && !marks[i].again ? marks[i] : null;
         if (mk && mk.lead !== false && !PV) { const gw = F * .9; items.push({kind: 'g', s, g: mk.g, band: pale(mk.band), w: gw, x: x + 3 + gw / 2}); x += gw + 5; }
         let w = 0; const ch = [...tk.raw].map(c => { const cw = meas.measureText(c).width; const r = [c, w + cw / 2]; w += cw; return r; });
-        items.push({kind: 'w', s, i, t: tk.raw, ch, time: times[i], w, x: x + w / 2, col, ink: PV ? '#0d0d0d' : inkOf(col), band: mk ? (PV ? (mk.again ? null : pvBand(mk.band)) : pale(mk.band)) : null});
+        items.push({kind: 'w', s, i, t: tk.raw, ch, time: times[i], w, x: x + w / 2, col, ink: PV ? HOT : inkOf(col), band: mk ? (PV ? (mk.again ? null : pvBand(mk.band)) : pale(mk.band)) : null});
         x += w + sp;
       });
       x += 30;
@@ -950,7 +950,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       if (it.kind === 'start') { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = a; const r = qc.rho + px * .36, z = Math.max(3, Math.min(10, px * .55)); ctx.fillStyle = it.col; ctx.beginPath(); ctx.arc(W / 2 + r * Math.cos(qc.a), H / 2 + r * Math.sin(qc.a), z, 0, 7); ctx.fill(); continue; }
       if (px < 4) { if (n % 2 === 0) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = a * .55; ctx.fillStyle = it.band || it.ink; ctx.beginPath(); ctx.arc(qc.x, qc.y, Math.max(.8, px * .3), 0, 7); ctx.fill(); } continue; }
       if (it.kind === 'g') { ctx.globalAlpha = a; setAt(qc, .36); const gw = it.w * .92; ctx.drawImage(glyphImg(it.g, gcol(it.g)), -gw / 2, -gw / 2, gw, gw); continue; }
-      ctx.fillStyle = PV ? ((n === cur || it.band === '#0d0d0d') ? HOT : '#0d0d0d') : (it.band || n === cur) ? ink : it.ink;
+      ctx.fillStyle = PV ? ((n === cur || it.band === '#0d0d0d') ? HOT : it.band ? '#0d0d0d' : HOT) : (it.band || n === cur) ? ink : it.ink;
       const left = it.x - it.w / 2;
       for (const [c, off] of it.ch) { const q = place(left + off - xc), al = alphaAt(q.rho); if (al <= .01) continue; ctx.globalAlpha = al; setAt(q, 0); ctx.fillText(c, 0, 0); }
     }
@@ -966,7 +966,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       const word = it.mute ? '~' : it.t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') || it.t;
       let size = Math.min(rh * .72, 60); ctx.font = serif(size); const wd = ctx.measureText(word).width; if (wd > rh * 1.7) { size *= rh * 1.7 / wd; ctx.font = serif(size); }
       const base = H / 2 + size * .1;
-      ctx.fillStyle = PV ? '#0d0d0d' : it.ink; ctx.fillText(word, W / 2, base);
+      ctx.fillStyle = PV ? HOT : it.ink; ctx.fillText(word, W / 2, base);
       // play is a small triangle, pause two bars: centred under the word, never a disc over the spiral's centre
       const my = base + Math.max(13, size * .3), m = 6.5, col = it.s.audio_path ? (PV ? '#0d0d0d' : colorOf(it.s)) : '#cfcfcf';
       ctx.fillStyle = col; ctx.beginPath();
