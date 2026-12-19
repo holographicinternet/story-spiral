@@ -308,6 +308,9 @@ html[data-look=type] .circname{text-transform:uppercase;letter-spacing:.12em;fon
 .gist{margin:10px 0 0;font:italic 400 15.5px/1.5 var(--read);color:var(--label)}
 html[data-look=type] .sofar .k{text-transform:uppercase;letter-spacing:.14em}
 html[data-look=type] .sofar p,html[data-look=type] .gist{font-style:normal;font-size:15.5px}
+/* drop cap: first letter of each contributor's passage, in their colour */
+.sec[data-id] .txt::first-letter{float:left;font-size:3.05em;line-height:.82;margin:.07em .09em 0 -.02em;color:var(--vc,var(--ink));font-weight:400}
+html[data-look=type] .sec[data-id] .txt::first-letter{font-size:3.4em;line-height:.78;margin:.06em .12em 0 0;font-weight:700}
 </style>
 </head>
 <body>
