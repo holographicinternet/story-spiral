@@ -726,13 +726,17 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
     if (!drag || e.pointerId !== drag.id || Math.hypot(e.offsetX - W / 2, e.offsetY - H / 2) < 16) return;
     const a = ang(e.offsetX, e.offsetY); let da = a - drag.a; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
     const dx = -da * geo().Rn / zf, now = performance.now(), dt = Math.max(8, now - drag.t);
-    const was = drag.moved; drag.moved = Math.max(drag.moved, Math.hypot(e.offsetX - drag.x0, e.offsetY - drag.y0)); if (drag.moved < 6) { drag.a = a; return; }
-    if (was < 6) { try { cv.setPointerCapture(e.pointerId); } catch (er) {} if (isMine()) { wasPlaying = true; audio.pause(); } }   // a turn has begun
+    const was = drag.moved; drag.moved = Math.max(drag.moved, Math.hypot(e.offsetX - drag.x0, e.offsetY - drag.y0)); if (drag.moved < 8) { drag.a = a; return; }
+    if (was < 8) {
+      // a mostly up/down swipe is the page scrolling: leave the spiral exactly where it is
+      if (e.pointerType !== 'mouse' && Math.abs(e.offsetY - drag.y0) > Math.abs(e.offsetX - drag.x0)) { drag = null; return; }
+      try { cv.setPointerCapture(e.pointerId); } catch (er) {} if (isMine()) { wasPlaying = true; audio.pause(); }   // a turn has begun
+    }
     setX(xc + dx); vel = vel * .6 + (dx / dt) * .4; drag.a = a; drag.t = now; scrubHere();
   });
   const up = e => {
     if (!drag || e.pointerId !== drag.id) return;
-    const turned = drag.moved >= 6, tap = !turned && performance.now() - drag.t0 < 400 && e.type === 'pointerup'; drag = null;
+    const turned = drag.moved >= 8, tap = !turned && performance.now() - drag.t0 < 400 && e.type === 'pointerup'; drag = null;
     if (tap) { Scrub.reset(); togglePlay(); return; }                 // tap anywhere (the centre is the natural place): play / pause
     if (!turned) return;                                              // the page took it as a scroll
     if (Math.abs(vel) > .08) inertia = true; else settle();           // turn and let go: it plays on from there
