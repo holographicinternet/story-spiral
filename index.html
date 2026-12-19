@@ -553,6 +553,45 @@ html[data-look=type] .nc-go{background:#2E8B57;font-family:"Courier Prime",monos
 html[data-look=pervette] .nextcard{background:var(--ink);color:#F3C6D4}
 html[data-look=pervette] .nc-circle{color:#F3C6D4;opacity:.8}
 html[data-look=pervette] .nc-go{background:none;padding:0;border-radius:0;color:#fff;font:500 11px var(--ui);letter-spacing:.24em}
+/* ---------- home as a library: each circle a volume, its stories a table of contents ---------- */
+.vol{background:var(--cc);padding:9px;border-radius:1px;cursor:pointer;box-shadow:0 1px 0 rgba(0,0,0,.06)}
+.vol-in{border:1px solid rgba(20,15,10,.55);outline:1px solid rgba(20,15,10,.3);outline-offset:-5px;padding:28px 22px 22px;text-align:center}
+.vol-no{font:500 10.5px/1 var(--ui);letter-spacing:.3em;text-transform:uppercase;color:rgba(20,15,10,.7)}
+.vol-title{display:block;margin:12px 0 8px;font:400 clamp(36px,10.5vw,50px)/1.02 "Instrument Serif",Newsreader,Georgia,serif;color:var(--ink);text-decoration:none;letter-spacing:-.005em}
+.vol-by{font:italic 400 15.5px/1.4 Newsreader,Georgia,serif;color:rgba(20,15,10,.75)}
+.vol-by span{font-style:normal}
+.toc{list-style:none;margin:22px 0 6px;padding:14px 0 0;text-align:left;border-top:1px solid rgba(20,15,10,.3)}
+.toc li a{display:flex;align-items:baseline;gap:10px;padding:7px 0;color:var(--ink);text-decoration:none}
+.toc .n{flex:0 0 30px;font:400 15px Newsreader,Georgia,serif;font-variant:small-caps;color:rgba(20,15,10,.6)}
+.toc .t{font:400 19px/1.25 Newsreader,Georgia,serif}
+.toc .lead{flex:1;min-width:16px;border-bottom:1px dotted rgba(20,15,10,.45);transform:translateY(-5px)}
+.toc .w{font:italic 400 14.5px Newsreader,Georgia,serif;white-space:nowrap;color:rgba(20,15,10,.8)}
+.toc .w b{font-style:normal;font-weight:600;color:var(--ink)}
+.toc .fin{letter-spacing:.04em}
+.vol-empty{font:italic 400 16px Newsreader,Georgia,serif;color:rgba(20,15,10,.7);margin:20px 0 4px}
+.vol-new{display:inline-block;margin-top:16px;font:500 10.5px var(--ui);letter-spacing:.26em;text-transform:uppercase;color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
+.hm-circles{gap:16px}
+/* the waiting card speaks the same language */
+.nc-title{font:400 clamp(36px,10vw,50px)/1.02 "Instrument Serif",Newsreader,Georgia,serif;letter-spacing:-.005em}
+/* Typewriter: a typed manuscript title page */
+html[data-look=type] .vol-no,html[data-look=type] .vol-new{font-family:"Courier Prime",monospace;letter-spacing:.28em}
+html[data-look=type] .vol-title{font:700 clamp(24px,7vw,32px)/1.15 "Courier Prime",monospace;text-transform:uppercase;letter-spacing:.16em}
+html[data-look=type] .vol-by,html[data-look=type] .vol-empty,html[data-look=type] .toc .w{font-family:"Courier Prime",monospace;font-size:14px}
+html[data-look=type] .toc .n,html[data-look=type] .toc .t{font-family:"Courier Prime",monospace}
+html[data-look=type] .toc .t{font-size:15.5px;text-transform:uppercase;letter-spacing:.08em}
+html[data-look=type] .nc-title{font:700 clamp(24px,7vw,32px)/1.15 "Courier Prime",monospace;text-transform:uppercase;letter-spacing:.1em}
+/* Pervette: no cloth; hairline title pages */
+html[data-look=pervette] .vol{background:transparent;padding:0;box-shadow:none}
+html[data-look=pervette] .vol-in{border:0;outline:0;border-top:1px solid var(--hair);padding:30px 0 22px}
+html[data-look=pervette] .vol-no{color:var(--hot);font-size:10px}
+html[data-look=pervette] .vol-title{font:italic 400 clamp(36px,10vw,50px)/1.04 var(--display)}
+html[data-look=pervette] .vol-by,html[data-look=pervette] .vol-by span{font:italic 400 15.5px var(--read);color:var(--mute)!important}
+html[data-look=pervette] .toc{border-top:0}
+html[data-look=pervette] .toc .t{font:italic 400 20px var(--display)}
+html[data-look=pervette] .toc .n{color:var(--hot)}
+html[data-look=pervette] .toc .lead{border-bottom-color:var(--hair)}
+html[data-look=pervette] .vol-new{text-decoration-color:var(--hot);font-size:10px}
+html[data-look=pervette] .nc-title{font:italic 400 clamp(36px,10vw,52px)/1.04 var(--display)}
 </style>
 </head>
 <body>
@@ -561,13 +600,13 @@ html[data-look=pervette] .nc-go{background:none;padding:0;border-radius:0;color:
   <button class="me" id="meBtn" type="button"></button>
 </div></header>
 <main><div class="wrap" id="view"><p class="empty">Opening the circle…</p></div></main>
-<footer class="colophon"><div class="wrap"><span>Story Spiral · Medicine Theater</span><span class="looks" role="group" aria-label="Look">Look <button type="button" data-look="swiss">Swiss</button> <button type="button" data-look="type">Typewriter</button> <button type="button" data-look="pervette">Pervette</button></span></div></footer>
+<footer class="colophon"><div class="wrap"><span>Story Spiral · Medicine Theater</span><span class="looks" role="group" aria-label="Look">Look <button type="button" data-look="swiss">Swiss</button> <button type="button" data-look="type">Typewriter</button> <button type="button" data-look="pervette">Pink</button></span></div></footer>
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio" preload="none" playsinline></audio>
 <script src="supabase.js"></script>
-<script src="glyphs.js?v=1797673381"></script>
-<script src="mock.js?v=1797673381"></script>
-<script src="ambient.js?v=1797673381"></script>
-<script src="app.js?v=1797673381"></script>
+<script src="glyphs.js?v=1797718814"></script>
+<script src="mock.js?v=1797718814"></script>
+<script src="ambient.js?v=1797718814"></script>
+<script src="app.js?v=1797718814"></script>
 </body>
 </html>
