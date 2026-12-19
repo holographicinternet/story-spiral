@@ -32,7 +32,7 @@ function storyMarks(list) {
   });
   return out;
 }
-const MODES = {corpse: 'Exquisite Corpse', collective: 'Collective'};
+const MODES = {corpse: 'Surprise reveal', collective: 'Collective'};
 const WINDOWS = [[5, '5 min'], [10, '10 min'], [60, '1 hour'], [720, '12 hours'], [1440, '24 hours']];
 
 let toastT;
@@ -114,7 +114,7 @@ let cleanup = [];
 function leave() { cleanup.forEach(f => { try { f(); } catch (e) {} }); cleanup = []; }
 function every(ms, f) { const t = setInterval(f, ms); cleanup.push(() => clearInterval(t)); }
 async function route() {
-  leave();
+  leave(); setCrumb('#/', 'Story Spiral');
   const h = location.hash.replace(/^#\/?/, '');
   const [a, b, c] = h.split('/');
   try {
@@ -128,6 +128,11 @@ async function route() {
   } catch (e) { view.innerHTML = `<p class="err">Something went wrong: ${esc(errText(e))}</p><a class="btn" href="#/">Home</a>`; }
 }
 addEventListener('hashchange', route);
+// the header carries the way back: the key goes home, the label says where back leads
+function setCrumb(href, label) { const c = $('crumb'); if (!c) return; c.href = href || '#/'; c.textContent = label; }
+let lastTap = null; document.addEventListener('pointerdown', e => { lastTap = e.target.closest('button, a'); }, true);
+// a small confirmation right beside the thing you pressed
+function confirmBeside(el, text) { if (!el || !el.isConnected) return toast(text); el.parentElement.querySelectorAll(':scope > .ok').forEach(x => x.remove()); el.insertAdjacentHTML('afterend', `<span class="ok" role="status">${esc(text)}</span>`); setTimeout(() => el.parentElement?.querySelector(':scope > .ok')?.remove(), 2300); }
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
 function paintMe() { const n = getName(); $('meBtn').innerHTML = `<i></i>${esc(n || 'Your name')}`; }
 $('meBtn').onclick = () => {
@@ -136,26 +141,40 @@ $('meBtn').onclick = () => {
 };
 
 /* ---------------- home ---------------- */
+// The opening composition: the invitation itself written round a spiral, with a few coloured voices on it.
+function heroSpiral() {
+  const C = 210, r0 = 52, r1 = 196, gap = 25, turns = (r1 - r0) / gap, pts = [];
+  for (let th = 0; th <= turns * 2 * Math.PI; th += .04) { const r = r0 + gap * th / (2 * Math.PI), a = th - Math.PI / 2; pts.push(`${(C + r * Math.cos(a)).toFixed(1)} ${(C + r * Math.sin(a)).toFixed(1)}`); }
+  const lines = [['A story goes out around the circle', '#EF3A9D'], ['and comes back changed.', '#3155A4'], ['Listen to where the last voice left it,', '#FF4815'], ['then let it come through.', '#009B58'], ['Medicine Theater', '#008D91']];
+  let spans = '', k = 0, n = 0; while (n < 640) { const [t, c] = lines[k++ % lines.length]; spans += `<tspan fill="${c}">${esc(t)} · </tspan>`; n += t.length + 3; }
+  const dot = (f, c) => { const th = f * turns * 2 * Math.PI, r = r0 + gap * th / (2 * Math.PI) + 4.5, a = th - Math.PI / 2; return `<circle cx="${(C + r * Math.cos(a)).toFixed(1)}" cy="${(C + r * Math.sin(a)).toFixed(1)}" r="7" fill="${c}"/>`; };
+  const dots = [[.12, '#F9C900'], [.27, '#65BFEB'], [.41, '#EF3A9D'], [.56, '#009B58'], [.68, '#FF4815'], [.83, '#F9C900'], [.93, '#3155A4']].map(([f, c]) => dot(f, c)).join('');
+  return `<svg viewBox="0 0 420 420" role="img" aria-label="A spiral of words: a story goes out around the circle and comes back changed.">
+    <defs><path id="heroPath" d="M${pts.join(' L')}"/><radialGradient id="heroFade"><stop offset="78%" stop-color="#fff"/><stop offset="100%" stop-color="#000"/></radialGradient><mask id="heroMask"><rect width="420" height="420" fill="url(#heroFade)"/></mask></defs>
+    <g mask="url(#heroMask)"><g class="heroTurn">${dots}<text font-family="Inter, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="500" letter-spacing=".2"><textPath href="#heroPath">${spans}</textPath></text></g></g>
+    <image href="key-mark.png" x="${C - 38}" y="${C - 22}" width="76" height="44"/></svg>`;
+}
 async function homeView() {
   const [circles, stories] = await Promise.all([api.myCircles(), api.allMyStories()]);
   const byCircle = {};
   for (const s of stories) (byCircle[s.circle_id] ||= []).push(s);
-  view.innerHTML = `<h1>Story Spiral</h1>
-    <p class="lede">A story goes out around the circle and comes back changed. Listen to where the last voice left it, then let it come through.</p>
-    ${circles.length ? `<div class="heading"><span>Your circles</span></div>` + circles.map(c => {
+  view.innerHTML = `<div class="hero">${heroSpiral()}
+      <h1>Story Spiral</h1><p>A story passed around a circle of voices. Each one carries it on, and it comes back changed.</p>
+      <a class="btn pink" href="#/new">Start a circle</a></div>
+    ${circles.length ? `<div class="heading" style="margin-top:28px"><span>Your circles</span></div>` + circles.map(c => {
       const ss = byCircle[c.id] || [];
       return `<a class="item" href="#/c/${c.id}"><span class="t">${esc(c.name)}</span><span class="m">${ss.length ? ss.length + (ss.length === 1 ? ' story' : ' stories') : 'No stories yet'}</span></a>`;
-    }).join('') : '<p class="empty">You’re not in a circle yet. Start one, or open an invite link a friend sent you.</p>'}
-    <div class="row" style="margin-top:26px"><a class="btn" href="#/new">Start a circle</a></div>
-    <p class="note" style="margin-top:34px">Testing alone? Open this page in another browser or a private window: each one is a separate player.</p>`;
+    }).join('') : '<p class="note" style="text-align:center">Or open an invite link a friend sent you.</p>'}
+    <p class="note" style="margin-top:30px;text-align:center">Testing alone? Open this page in another browser or a private window: each one is a separate player.</p>`;
 }
 
 /* ---------------- circles ---------------- */
 function newCircleView() {
-  view.innerHTML = `<a class="back" href="#/">← Circles</a><h2>Start a circle</h2><p class="sub">A small group who will pass stories between them.</p>
+  setCrumb('#/', '← Story Spiral');
+  view.innerHTML = `<h2>Start a circle</h2><p class="sub">A small group who will pass stories between them.</p>
     <form id="f"><div class="field"><label for="cn">Circle name</label><input class="in" id="cn" required maxlength="80" placeholder="The Wandering Star"></div>
     <div class="field"><label for="pn">Your name in the circle</label><input class="in" id="pn" required maxlength="40" value="${esc(getName())}"></div>
-    <p class="err" id="er"></p><div class="row"><button class="btn">Start the circle</button><a class="link" href="#/">Cancel</a></div></form>`;
+    <p class="err" id="er"></p><div class="row"><button class="btn pink">Start the circle</button><a class="link" href="#/">Cancel</a></div></form>`;
   $('f').onsubmit = async e => {
     e.preventDefault(); const name = $('pn').value.trim(); setName(name); paintMe();
     try { const c = await api.createCircle($('cn').value.trim(), name); go('#/c/' + c.id); } catch (er) { $('er').textContent = errText(er); }
@@ -165,9 +184,9 @@ function joinView(code) {
   try { code = decodeURIComponent(code); } catch (e) {}
   code = (code.toLowerCase().match(/[0-9a-f]{10}/) || [code.toLowerCase().replace(/[^a-z0-9]/g, '')])[0];   // invite codes are 10 characters; ignore anything pasted onto them
   view.innerHTML = `<div style="padding-top:18px"><img src="key-mark.png" width="92" height="52" alt=""></div>
-    <h2>You’re invited into a circle</h2><p class="lede">A story is being passed around. Join, and when it comes round to you, carry it on.</p>
+    <h2>You’re invited into a circle</h2><p class="sub">A story is being passed around. Join, and when it comes round to you, carry it on.</p>
     <form id="f"><div class="field"><label for="pn">Your name in the circle</label><input class="in" id="pn" required maxlength="40" value="${esc(getName())}" autocomplete="nickname"></div>
-    <p class="err" id="er"></p><button class="btn">Join the circle</button></form>`;
+    <p class="err" id="er"></p><button class="btn pink">Join the circle</button></form>`;
   $('f').onsubmit = async e => {
     e.preventDefault(); const name = $('pn').value.trim(); setName(name); paintMe();
     try { const id = await api.joinCircle(code, name); go('#/c/' + id); } catch (er) { $('er').textContent = errText(er); }
@@ -176,21 +195,33 @@ function joinView(code) {
 const inviteUrl = c => `${location.origin}${location.pathname}${location.search}#/join/${c.invite_code}`;
 async function share(title, text, url) {
   if (navigator.share) { try { await navigator.share({title, url}); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch (e) { prompt('Copy this link', url); }
+  const at = lastTap; try { await navigator.clipboard.writeText(url); confirmBeside(at, 'Link copied'); } catch (e) { prompt('Copy this link', url); }
 }
 const stateHtml = (ts, s) => `<span class="state ${ts.kind}" data-st="${s.id}">${ts.holder && ts.kind !== 'ended' ? `<i class="disc" style="background:${ts.holder.color}"></i>` : ''}${esc(turnLine(ts))}</span>`;
 async function circleView(id) {
   const [c, players, stories] = await Promise.all([api.circle(id), api.players(id), api.stories(id)]);
   if (!c) { view.innerHTML = '<p class="empty">This circle isn’t open to you.</p><a class="link" href="#/">Home</a>'; return; }
   setMe(players);
+  setCrumb('#/', '← Your circles');
+  const gather = () => {
+    const S = 360, C = S / 2, R = 104, slots = players.length + 1;
+    const seat = (i, body) => { const a = -Math.PI / 2 + i * 2 * Math.PI / slots; return body(C + R * Math.cos(a), C + R * Math.sin(a), a); };
+    const dots = players.map((p, i) => seat(i, (x, y, a) => `<circle cx="${x}" cy="${y}" r="19" fill="${p.color}"/><text x="${x}" y="${y + 5}" text-anchor="middle" font-size="15" font-weight="600" fill="${onOf(p.color)}">${esc((p.name || '?').trim()[0].toUpperCase())}</text>
+      ${(() => { const cx = Math.cos(a), sy = Math.sin(a), side = cx > .35 ? 'start' : cx < -.35 ? 'end' : 'middle', d = side === 'middle' ? 34 : 27, lx = x + cx * d, ly = y + sy * d + (side === 'middle' ? (sy < 0 ? -2 : 10) : 4.5);
+        return `<text x="${lx}" y="${ly}" text-anchor="${side}" font-size="12.5" fill="#2b2b2b">${esc((p.name || '').slice(0, 18))}${p.user_id === api.uid() ? ' (you)' : ''}</text>`; })()}`)).join('');
+    const open = seat(players.length, (x, y) => `<a href="#" id="seatInv" aria-label="Invite someone to the next seat"><circle cx="${x}" cy="${y}" r="18" fill="#fff" stroke="#171717" stroke-width="1.2" stroke-dasharray="3 3"/><text x="${x}" y="${y + 6}" text-anchor="middle" font-size="18" fill="#171717">+</text></a>`);
+    return `<svg viewBox="-70 0 ${S + 140} ${S}" role="img" aria-label="The circle: ${players.length} ${players.length === 1 ? 'voice' : 'voices'}, in passing order" font-family="Inter, Helvetica, Arial, sans-serif">
+      <circle cx="${C}" cy="${C}" r="${R + 2}" fill="#F6F5F1"/><text x="${C}" y="${C - 2}" text-anchor="middle" font-size="26" font-weight="500" fill="#171717">${players.length}</text><text x="${C}" y="${C + 18}" text-anchor="middle" font-size="12.5" fill="#6b6b6b">${players.length === 1 ? 'voice' : 'voices'} · passing order ↻</text>${dots}${open}</svg>`;
+  };
   const paint = () => {
-    view.innerHTML = `<a class="back" href="#/">← Circles</a>
-      <h2>${esc(c.name)}</h2>
-      <div class="voices">${players.map(p => `<span><i class="disc lg" style="background:${p.color}"></i>${esc(p.name)}${p.user_id === api.uid() ? ' <span style="color:var(--mute)">(you)</span>' : ''}</span>`).join('')}</div>
-      <div class="invite"><span class="k">Invite people in. They join in the order they arrive, which becomes the passing order.</span><code>${esc(inviteUrl(c))}</code><div><button class="link small" id="inv" type="button">Share the invite</button></div></div>
-      <div class="heading"><span>Stories</span><a class="link small" href="#/c/${id}/new">Start a story</a></div>
-      <div id="stories">${stories.length ? stories.map(s => { const ts = turnState(s, players); return `<a class="item" href="#/s/${s.id}"><span class="t">${esc(s.title)}</span>${stateHtml(ts, s)}<span class="m">${MODES[s.mode]} · ${s.turn_count} ${s.turn_count === 1 ? 'section' : 'sections'}</span></a>`; }).join('') : '<p class="empty">No stories yet. Start one, then pass it on.</p>'}</div>`;
+    view.innerHTML = `<h2 style="text-align:center">${esc(c.name)}</h2>
+      <div class="gather">${gather()}</div>
+      <div class="invite"><span class="k">Invite people in. They take the next open seat, which sets the passing order.</span><code>${esc(inviteUrl(c))}</code><div><button class="link small" id="inv" type="button">Share the invite</button></div></div>
+      <div class="heading"><span>Stories</span></div>
+      <div id="stories">${stories.length ? stories.map(s => { const ts = turnState(s, players); return `<a class="item" href="#/s/${s.id}"><span class="t">${esc(s.title)}</span>${stateHtml(ts, s)}<span class="m">${MODES[s.mode]} · ${s.turn_count} ${s.turn_count === 1 ? 'section' : 'sections'}</span></a>`; }).join('') : '<p class="empty">No stories yet. Start one, then pass it on.</p>'}</div>
+      <div class="row" style="margin-top:18px"><a class="btn me-col" href="#/c/${id}/new">Start a story</a></div>`;
     $('inv').onclick = () => share(c.name, `Join our Medicine Theater circle “${c.name}”`, inviteUrl(c));
+    $('seatInv').onclick = e => { e.preventDefault(); lastTap = $('inv'); share(c.name, `Join our Medicine Theater circle “${c.name}”`, inviteUrl(c)); };
   };
   cleanup.push(() => { audio.pause(); Ambient.stop(1); });
   paint();
@@ -199,25 +230,27 @@ async function circleView(id) {
     const [p2, s2] = await Promise.all([api.players(id), api.stories(id)]); players.splice(0, players.length, ...p2); stories.splice(0, stories.length, ...s2); paint();
   }));
 }
+// small diagrams for the two ways to play: everyone sees every voice, or each sees only the one before
+const modeArt = mode => { const cols = ['#EF3A9D', '#3155A4', '#FF4815', '#009B58', '#F9C900']; return `<svg viewBox="0 0 150 46" aria-hidden="true">${cols.map((c, i) => { const x = 15 + i * 30, last = i === cols.length - 1, prev = i === cols.length - 2; return mode === 'collective' ? `<circle cx="${x}" cy="23" r="10" fill="${c}" stroke="#fff" stroke-width="1.6"/>` : last ? `<circle cx="${x}" cy="23" r="10" fill="#fff"/><text x="${x}" y="28" text-anchor="middle" font-size="13" font-weight="700" fill="#171717" font-family="Inter, sans-serif">?</text>` : prev ? `<circle cx="${x}" cy="23" r="10" fill="${c}" stroke="#fff" stroke-width="1.6"/>` : `<circle cx="${x}" cy="23" r="9.4" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55"/>`; }).join('')}</svg>`; };
 function newStoryView(circleId) {
-  let mode = 'corpse', win = 10;
-  view.innerHTML = `<a class="back" href="#/c/${circleId}">← Circle</a><h2>Start a story</h2>
-    <form id="f" style="margin-top:22px">
+  let mode = 'collective', win = 10;
+  setCrumb('#/c/' + circleId, '← Circle');
+  view.innerHTML = `<h2>Start a story</h2>
+    <form id="f" style="margin-top:18px">
       <div class="field"><label for="tt">Title</label><input class="in" id="tt" required maxlength="120" placeholder="The river that appeared"></div>
       <div class="field"><label for="pr">Where it begins <small>· optional: a first line, a landscape, a question</small></label><input class="in" id="pr" maxlength="300" placeholder="A mysterious river appeared in the town…"></div>
-      <div class="field"><label>How it’s played</label><div class="seg" id="mode">
-        <button type="button" data-v="corpse" aria-pressed="true">Exquisite Corpse</button><button type="button" data-v="collective" aria-pressed="false">Collective</button></div>
-        <small id="modeHelp"></small></div>
-      <div class="field"><label>Time for each turn</label><div class="seg" id="win">${WINDOWS.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === win}">${l}</button>`).join('')}</div>
+      <div class="field"><label>How it’s played</label><div class="cards" id="mode">
+        <button type="button" class="card" data-v="collective" aria-pressed="true">${modeArt('collective')}Collective<small>Everyone follows the whole spiral as it grows.</small></button>
+        <button type="button" class="card" data-v="corpse" aria-pressed="false">${modeArt('corpse')}Surprise reveal<small>Each voice hears only the part before theirs. All is revealed at the end.</small></button></div></div>
+      <div class="field"><label>Time for each turn</label><div class="chips" id="win">${WINDOWS.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === win}">${l}</button>`).join('')}</div>
         <small>If it runs out, anyone in the circle can catch the story. After twice as long, the wind carries it on.</small></div>
       <div class="field"><label for="mt">Length <small>· leave empty to keep going round</small></label><input class="in" id="mt" type="number" min="2" max="200" inputmode="numeric" placeholder="Number of turns"></div>
       <p class="note">Each recording is 30 seconds to 3 minutes. You begin the story.</p>
-      <p class="err" id="er"></p><button class="btn">Start the story</button>
+      <p class="err" id="er"></p><button class="btn me-col">Start the story</button>
     </form>`;
-  const help = () => $('modeHelp').textContent = mode === 'corpse' ? 'Each person hears only the section before theirs. The whole story is revealed at the end.' : 'Everyone can follow the whole spiral as it grows.';
-  help();
-  $('mode').onclick = e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.v; $('mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); help(); };
-  $('win').onclick = e => { const b = e.target.closest('button'); if (!b) return; win = +b.dataset.v; $('win').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
+  const pick = (box, b) => box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  $('mode').onclick = e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.v; pick($('mode'), b); };
+  $('win').onclick = e => { const b = e.target.closest('button'); if (!b) return; win = +b.dataset.v; pick($('win'), b); };
   $('f').onsubmit = async e => {
     e.preventDefault();
     try { const st = await api.startStory({circle: circleId, title: $('tt').value.trim(), prompt: $('pr').value.trim(), mode, window: win, maxTurns: +$('mt').value || null}); go('#/s/' + st.id); }
@@ -245,6 +278,7 @@ async function storyView(id) {
   let [players, secs] = await Promise.all([api.players(st.circle_id), api.sections(id)]);
   const colorOf = s => (players.find(p => p.seat === s.seat) || {}).color || '#999';
   document.body.classList.add('wide');
+  setCrumb('#/c/' + st.circle_id, '← Circle'); api.circle(st.circle_id).then(c => { if (c && location.hash.includes(id)) setCrumb('#/c/' + st.circle_id, '← ' + c.name); }).catch(() => {});
   // leaving: take the spiral away first, then narrow the page, so it's a hard cut (no squeezed canvas in between)
   cleanup.push(() => { const cv = $('spiral'); if (cv) cv.closest('.layout')?.remove(); document.body.classList.remove('wide'); });
   let spiral = null;
@@ -263,8 +297,7 @@ async function storyView(id) {
         ${s.user_id === api.uid() ? `<button class="link small fix" data-edit="${s.id}">Fix my words</button>` : ''}</div>`);
     }
     if (!rows.length) rows.push('<p class="empty">Nothing yet. The first voice is on its way.</p>');
-    view.innerHTML = `<a class="back" href="#/c/${st.circle_id}">← Circle</a>
-      <div class="layout"><div class="storyhead"><h2>${esc(st.title)}</h2>
+    view.innerHTML = `<div class="layout"><div class="storyhead"><h2>${esc(st.title)}</h2>
       <div class="meta"><span>${MODES[st.mode]}</span><span>${st.turn_count}${st.max_turns ? ' of ' + st.max_turns : ''} ${(st.max_turns || st.turn_count) === 1 ? 'section' : 'sections'}</span><span class="dots" aria-label="The circle">${players.map(p => `<i class="disc${p.seat === st.turn_seat && st.status === 'open' ? '' : ''}" title="${esc(p.name)}" style="background:${p.color};${p.seat === st.turn_seat && st.status === 'open' ? 'box-shadow:0 0 0 2px #fff,0 0 0 3px var(--ink)' : ''}"></i>`).join('')}</span></div></div>
       <div class="strip" id="banner"></div>
         <div class="stagewrap"><div class="stage"><canvas id="spiral" aria-label="The story as a spiral. Turn around the centre to travel through it; let go and it plays on. Tap to play or stop."></canvas></div><div class="controls" id="ctl"></div></div>
@@ -358,8 +391,8 @@ async function turnView(id) {
   setMe(players);
   const me = players.find(p => p.user_id === api.uid()), myC = me?.color || '#171717';
   const pc = prev ? (players.find(p => p.seat === prev.seat) || {}).color || '#171717' : null;
-  view.innerHTML = `<a class="back" href="#/s/${id}">← Story</a>
-    <h2>${esc(st.title)}</h2>
+  setCrumb('#/s/' + id, '← ' + st.title);
+  view.innerHTML = `<h2>${esc(st.title)}</h2>
     ${ts.kind === 'open' ? `<p class="sub">You’re catching it from ${esc(ts.holder?.name || 'someone')}.</p>` : ''}
     ${prev ? `<div class="prev"><div class="k">${prev.audio_path ? `<button class="pbtn" id="prevPlay" style="background:${pc};color:${onOf(pc)}" aria-label="Listen to ${esc(prev.name || 'the last voice')}">${PLAY}</button>` : `<i class="disc lg" style="background:${pc}"></i>`}Where ${esc(prev.name || 'the last voice')} left it</div><p class="txt" style="color:${inkOf(pc)}">${prev.transcript ? sectionText(prev) : '<i>(voice only)</i>'}</p></div>`
       : st.prompt ? `<div class="prev"><div class="k">Where it begins</div><div class="prompt" style="margin:0">${esc(st.prompt)}</div></div>` : `<div class="prev"><div class="k">You begin the story.</div><div class="prompt" style="margin:0">Start from the middle, if that’s where it finds you.</div></div>`}
