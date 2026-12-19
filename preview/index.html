@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=Oswald:wght@500;600&family=Playfair+Display:ital,wght@0,400;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;1,6..96,400&display=swap" rel="stylesheet">
 <style>
 /* Story Spiral — visual system. White field, near-black ink, hairlines; the story brings the colour.
    Type: Instrument Serif (titles, prompts, excerpts) · Newsreader (spoken text) · Inter (interface). */
@@ -337,120 +337,15 @@ html[data-look=type] .ppass p,html[data-look=type] .psum p{font:400 14.5px/1.65 
   .pspiral{width:118mm;margin:8mm auto 10mm}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
-/* ---------- Pervette: black on pink, hot-pink bands, poster type ---------- */
-html[data-look=pervette]{--bg:#F8BFD7;--ink:#0d0d0d;--mute:#3d2730;--label:#0d0d0d;--hair:#0d0d0d;--hair2:#0d0d0d;--soft:transparent;--hot:#FF3E9E;--me:#0d0d0d;--me-on:#FF3E9E;
   --ui:Oswald,"Arial Narrow",sans-serif;--read:Newsreader,Georgia,serif;--display:"Playfair Display",Georgia,serif}
-html[data-look=pervette] body{font-family:var(--read);font-size:16px}
 /* the header is a black band, and page titles hang off it as big italic serif in pink */
-html[data-look=pervette] header.top{background:#0d0d0d}
-html[data-look=pervette] header.top .wrap{border-bottom:1.5px solid var(--bg)}
-html[data-look=pervette] header.top .mark img{filter:brightness(0) invert(88%) sepia(18%) saturate(600%) hue-rotate(290deg)}
-html[data-look=pervette] .crumb{font:500 20px/1 var(--ui);text-transform:uppercase;color:var(--bg);letter-spacing:.01em;padding-left:12px;border-left:1.5px solid var(--bg)}
-html[data-look=pervette] .me{font:italic 400 17px var(--display);color:var(--bg)}
-html[data-look=pervette] .me i{display:none}
-html[data-look=pervette] main > h2,html[data-look=pervette] main > div > h2,html[data-look=pervette] .storyhead h2{background:#0d0d0d;color:var(--bg);font:italic 400 clamp(58px,19vw,124px)/1 var(--display);letter-spacing:-.02em;text-transform:none;margin:0 -20px 18px;padding:2px 20px 26px;overflow-wrap:anywhere}
-html[data-look=pervette] .storyhead h2{margin-bottom:14px}
-html[data-look=pervette] h1{font:italic 400 clamp(48px,15vw,92px)/1 var(--display);letter-spacing:-.02em}
-html[data-look=pervette] .sub,html[data-look=pervette] .note,html[data-look=pervette] .hero p{font-family:var(--read);font-style:italic;color:var(--ink)}
 /* small labels: condensed caps */
-html[data-look=pervette] .meta,html[data-look=pervette] .field label,html[data-look=pervette] .heading,html[data-look=pervette] .invite .k,html[data-look=pervette] .sofar .k,html[data-look=pervette] .keep .k,html[data-look=pervette] .colophon,html[data-look=pervette] .prev .k{font:500 15px/1.2 var(--ui);text-transform:uppercase;letter-spacing:.04em;color:var(--ink)}
-html[data-look=pervette] .heading{letter-spacing:.24em;font-size:18px;border-top:1.5px solid var(--ink);padding-top:16px}
-html[data-look=pervette] .field label small{font:italic 400 14px var(--read);text-transform:none;letter-spacing:0}
-html[data-look=pervette] .disc{background:#0d0d0d!important}
-html[data-look=pervette] .disc.ring,html[data-look=pervette] .open .disc{background:transparent!important;box-shadow:inset 0 0 0 2px #0d0d0d}
-html[data-look=pervette] .dots .disc{width:14px;height:14px;box-shadow:none!important}
 /* buttons: black with hot-pink caps; the main call to action is hot pink */
-html[data-look=pervette] .btn,html[data-look=pervette] .btn.me-col,html[data-look=pervette] .btn.pink{background:#0d0d0d;color:var(--hot);font:600 20px/1 var(--ui);text-transform:uppercase;letter-spacing:.01em;min-height:48px;padding:0 16px}
-html[data-look=pervette] a.btn[href$="/new"],html[data-look=pervette] form .btn.pink,html[data-look=pervette] form > .btn.me-col{background:var(--hot);color:#0d0d0d;font-size:30px;min-height:68px;width:100%;justify-content:space-between}
-html[data-look=pervette] .link{font-family:var(--read);font-style:italic;color:var(--ink);text-decoration-color:var(--ink)}
-html[data-look=pervette] .in,html[data-look=pervette] .pick{border-bottom:2px solid var(--ink);font-family:var(--read);font-size:20px;background-color:transparent}
-html[data-look=pervette] .words{font-family:var(--read);border-left-color:var(--ink)}
 /* circle: a list of voices with black dots, then the invite and stories */
-html[data-look=pervette] .voices{display:grid;gap:6px;font:400 26px/1.25 var(--read)}
-html[data-look=pervette] .voices .disc.lg{width:16px;height:16px;margin-right:12px}
-html[data-look=pervette] .voices .open{font-style:italic}
-html[data-look=pervette] .invite{border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink)}
-html[data-look=pervette] .invite code{font:italic 400 13px var(--read)}
-html[data-look=pervette] .item{background:#0d0d0d;color:var(--bg);padding:16px 18px;margin:0 0 10px}
-html[data-look=pervette] .item .t{font:400 24px/1.1 var(--display);overflow-wrap:break-word;hyphens:manual;text-transform:uppercase;color:var(--bg)}
-html[data-look=pervette] .item .m{font:italic 400 15px var(--read);color:var(--bg)}
-html[data-look=pervette] .item .state{font:500 17px var(--ui);white-space:nowrap;align-self:center;text-transform:uppercase;color:var(--hot);border-left:1.5px solid var(--bg);padding-left:14px}
-html[data-look=pervette] .item .state.mine{text-decoration:underline;text-underline-offset:4px}
-html[data-look=pervette] .circname{font:italic 400 30px var(--display);color:var(--ink)}
 /* the turn strip: italic words, a black button */
-html[data-look=pervette] .strip{border-top:1.5px solid var(--ink);border-bottom:0}
-html[data-look=pervette] .strip b{font:italic 400 17px var(--read)}
-html[data-look=pervette] .strip .clock{font:italic 400 15px var(--read);color:var(--ink)}
-html[data-look=pervette] .strip .btn{font-size:22px;min-height:46px}
-html[data-look=pervette] .amb{font:italic 400 17px var(--read);color:var(--ink)}
 /* the narrator's notes: a label, a rule, italic words */
-html[data-look=pervette] .sofar{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start;border-top:1.5px solid var(--ink);padding-top:16px}
-html[data-look=pervette] .sofar .k{font-size:22px;margin:2px 0 0}
-html[data-look=pervette] .sofar p{border-left:1.5px solid var(--ink);padding-left:16px;font:italic 400 17px/1.45 var(--read)}
-html[data-look=pervette] .gist{font-family:var(--read)}
 /* each passage: a black bar with the voice's name in hot pink */
-html[data-look=pervette] .sec{border-top:0;padding:10px 0 22px}
-html[data-look=pervette] .sec .who,html[data-look=pervette] .prev .k{background:#0d0d0d;color:var(--hot);font:600 26px/1 var(--ui);text-transform:uppercase;padding:10px 16px;gap:14px;margin-bottom:16px}
-html[data-look=pervette] .sec .who{flex-wrap:wrap;row-gap:4px}
-html[data-look=pervette] .sec .who .m{color:var(--hot);font:600 26px/1 var(--ui);white-space:nowrap}
-html[data-look=pervette] .sec .who > .disc{display:none}
-html[data-look=pervette] .sec .who .m::before{content:"· "}
-html[data-look=pervette] .sec .who .nm{color:var(--hot)}
-html[data-look=pervette] .pbtn{background:transparent!important;color:var(--hot)!important;width:26px;height:26px}
-html[data-look=pervette] .pbtn svg{width:16px;height:16px}
-html[data-look=pervette] .txt,html[data-look=pervette] .prev .txt{font:400 clamp(21px,5.6vw,24px)/1.4 var(--read);color:var(--ink)!important}
-html[data-look=pervette] .w.hl{background:var(--hot)!important;padding:0 .12em}
-html[data-look=pervette] .w.hl svg{display:none}
-html[data-look=pervette] .w.hl.k-place{background:#0d0d0d!important;color:var(--hot)}
-html[data-look=pervette] .w.hl.k-object,html[data-look=pervette] .w.hl.k-theme{background:#fff!important;color:#0d0d0d}
-html[data-look=pervette] .w.again{text-decoration-color:var(--ink)!important}
-html[data-look=pervette] .fix{font-size:14px}
 /* home: the invitation wound in black, with hot-pink voices */
-html[data-look=pervette] .hero svg text{font-family:var(--read)}
-html[data-look=pervette] .hero svg tspan{fill:#0d0d0d}
-html[data-look=pervette] .hero svg circle{fill:var(--hot)}
-html[data-look=pervette] .hero svg image{filter:brightness(0)}
-html[data-look=pervette] .countin{font-family:var(--display);font-style:italic;color:var(--ink)}
-html[data-look=pervette] .keep{border-top:1.5px solid var(--ink)}
-html[data-look=pervette] .colophon .looks button[aria-pressed=true]{text-decoration-color:var(--ink)}
-html[data-look=pervette] .pdoc h1{font:italic 400 52px/1 var(--display)}
-html[data-look=pervette] .pdoc .pmeta,html[data-look=pervette] .pvoices,html[data-look=pervette] .ppass .who{font-family:var(--ui);text-transform:uppercase;letter-spacing:.03em;color:var(--ink)!important}
-@media print{html[data-look=pervette] body{background:var(--bg)!important}}
-/* Pervette's third colour: white, used sparingly — knocked-out labels, and the disc behind the spiral */
-html[data-look=pervette] .crumb,html[data-look=pervette] .me{color:#fff}
-html[data-look=pervette] header.top .wrap{border-bottom-color:#fff}
-html[data-look=pervette] header.top .mark img{filter:brightness(0) invert(1)}
-html[data-look=pervette] .crumb{border-left-color:#fff}
-html[data-look=pervette] .item .t{color:#fff}
-html[data-look=pervette] .item .m{color:#fff;opacity:.85}
-html[data-look=pervette] .sec .who .m{color:#fff}
-html[data-look=pervette] .sofar .k,html[data-look=pervette] .heading > span,html[data-look=pervette] .keep .k{display:inline-block;justify-self:start;align-self:start;background:#fff;color:#0d0d0d;padding:5px 9px 4px;line-height:1}
-html[data-look=pervette] .sofar .k{font-size:17px}
-html[data-look=pervette] .invite .k{font:italic 400 16px/1.4 var(--read);text-transform:none;letter-spacing:0}
-html[data-look=pervette] .heading{border-top:0;padding-top:6px}
-html[data-look=pervette] .voices .disc{background:#fff!important;box-shadow:inset 0 0 0 2px #0d0d0d}
-html[data-look=pervette] .voices .open .disc{background:transparent!important}
-html[data-look=pervette] .hero svg circle:nth-of-type(even){fill:#fff}
-html[data-look=pervette] .ppass .who{color:#0d0d0d!important}
-html[data-look=pervette] .item{grid-template-columns:1fr!important}
-html[data-look=pervette] .item > *{grid-column:1!important;justify-self:start!important;text-align:left}
-html[data-look=pervette] .item .state{border-left:0;padding-left:0;justify-self:start;grid-row:3}
-html[data-look=pervette] .item .m{grid-row:2}
-/* Pervette's small objects: cut-outs from Mark's sheets, only in this look */
-html[data-look=pervette] .pvobj,html[data-look=pervette] .rec::after,html[data-look=pervette] .strip::after,html[data-look=pervette] .invite::after,html[data-look=pervette] .keep::after,html[data-look=pervette] .colophon .wrap::before,html[data-look=pervette] .fix::before{content:"";pointer-events:none;background:center/contain no-repeat}
-html[data-look=pervette] .rec{position:relative}
-html[data-look=pervette] .rec::after{position:absolute;right:-6px;top:14px;width:80px;height:54px;background-image:url(pv/cassette.png);transform:rotate(-9deg)}
-html[data-look=pervette] .strip{position:relative}
-html[data-look=pervette] .strip:has(#goTurn)::after{position:absolute;right:6px;top:-40px;width:64px;height:50px;background-image:url(pv/telephone.png);transform:rotate(6deg)}
-html[data-look=pervette] .strip:has(#nudge)::after{position:absolute;right:4px;top:-46px;width:38px;height:48px;background-image:url(pv/handset.png);transform:rotate(-14deg)}
-html[data-look=pervette] .invite{position:relative;padding-right:80px}
-html[data-look=pervette] .invite::after{position:absolute;right:0;bottom:8px;width:76px;height:64px;background-image:url(pv/chain.png);transform:rotate(-18deg)}
-html[data-look=pervette] .keep{position:relative}
-html[data-look=pervette] .keep::after{position:absolute;right:0;top:10px;width:84px;height:72px;background-image:url(pv/lips.png);transform:rotate(-6deg)}
-html[data-look=pervette] .colophon .wrap{position:relative}
-html[data-look=pervette] .colophon .wrap::before{display:block;width:58px;height:58px;background-image:url(pv/typewriter.png);flex-basis:100%;max-width:58px;margin-bottom:2px}
-html[data-look=pervette] .fix{display:inline-flex;align-items:center;gap:6px}
-html[data-look=pervette] .fix::before{width:12px;height:22px;background-image:url(pv/pen.png);transform:rotate(28deg)}
 /* ---------- the archive: a stack of coloured index tabs ---------- */
 .sheethead{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .sheethead span{font:400 13px var(--ui);color:var(--mute);letter-spacing:0;text-transform:none}
@@ -489,21 +384,122 @@ html[data-look=type] .tt span,html[data-look=type] .tabfoot .go{font-family:"Cou
 html[data-look=type] .tabfoot .go{font-size:18px}
 html[data-look=type] .tab .cap b,html[data-look=type] .tab .cap i,html[data-look=type] .sum{font-family:"Courier Prime",monospace}
 /* Pervette: hot pink, black, white, pink */
-html[data-look=pervette] .sheet{--c1:#FF3E9E;--c2:#0d0d0d;--c3:#FFFFFF;--c4:#F8BFD7;--c5:#0d0d0d}
-html[data-look=pervette] .tab{border-top:1.5px solid #0d0d0d}
-html[data-look=pervette] .tab:nth-child(5n+2),html[data-look=pervette] .tab:nth-child(5n){color:#fff}
-html[data-look=pervette] .tab:nth-child(5n+2) .tt span,html[data-look=pervette] .tab:nth-child(5n) .tt span{color:var(--hot)}
-html[data-look=pervette] .tab:nth-child(5n+2) .tabobj,html[data-look=pervette] .tab:nth-child(5n) .tabobj{filter:invert(1)}
-html[data-look=pervette] .tab:nth-child(5n+2) .go .arr,html[data-look=pervette] .tab:nth-child(5n) .go .arr{background:var(--hot);color:#0d0d0d}
-html[data-look=pervette] .tt span{font:italic 400 clamp(40px,12vw,64px)/1 var(--display);letter-spacing:-.02em}
-html[data-look=pervette] .tabfoot .go{font:600 22px/1 var(--ui);text-transform:uppercase}
-html[data-look=pervette] .num{background:#0d0d0d;color:var(--hot);font-family:var(--ui)}
-html[data-look=pervette] .tab .cap b{font:600 13px/1.2 var(--ui);text-transform:uppercase}
-html[data-look=pervette] .sum{font:italic 400 16px/1.45 var(--read)}
-html[data-look=pervette] .sheethead{background:#0d0d0d;color:var(--bg);margin:0 -20px;padding:2px 20px 22px;font:italic 400 clamp(52px,16vw,110px)/1 var(--display)}
-html[data-look=pervette] .sheethead span{color:#fff;font:500 14px var(--ui);text-transform:uppercase}
-html[data-look=pervette] .sheet{margin-top:0}
-html[data-look=pervette] .tab:nth-child(5n+2) .num,html[data-look=pervette] .tab:nth-child(5n) .num{background:var(--hot);color:#0d0d0d}
+/* ---------- Pervette: dark-feminine editorial. Rose ground, ink, a little magenta; hairlines, small spaced capitals, a Didone italic ---------- */
+html[data-look=pervette]{--bg:#F3C6D4;--ink:#160F12;--mute:#6b4b57;--label:#160F12;--hair:rgba(22,15,18,.26);--hair2:rgba(22,15,18,.26);--soft:transparent;--hot:#C8156A;--me:#160F12;--me-on:#F3C6D4;--royal:#160F12;
+  --ui:Inter,"Helvetica Neue",Arial,sans-serif;--read:Newsreader,Georgia,serif;--display:"Bodoni Moda","Bodoni 72",Didot,Georgia,serif}
+html[data-look=pervette] body{font-family:var(--read);font-size:17px;color:var(--ink)}
+html[data-look=pervette] .cap-s,html[data-look=pervette] .meta,html[data-look=pervette] .field label,html[data-look=pervette] .heading,html[data-look=pervette] .sofar .k,html[data-look=pervette] .keep .k,html[data-look=pervette] .prev .k,html[data-look=pervette] .colophon,html[data-look=pervette] .strip .clock,html[data-look=pervette] .who,html[data-look=pervette] .item .state,html[data-look=pervette] .item .m,html[data-look=pervette] .voices.small{font:500 10.5px/1.4 var(--ui);letter-spacing:.24em;text-transform:uppercase}
+/* header: a thin ink band */
+html[data-look=pervette] header.top{background:var(--ink)}
+html[data-look=pervette] header.top .wrap{border-bottom:0;height:50px}
+html[data-look=pervette] header.top .mark img{filter:brightness(0) invert(1);opacity:.92;width:36px;height:auto}
+html[data-look=pervette] .crumb{font:500 10.5px var(--ui);letter-spacing:.26em;text-transform:uppercase;color:#F3C6D4;padding-left:14px;border-left:1px solid rgba(243,198,212,.4)}
+html[data-look=pervette] .me{font:italic 400 15px var(--display);color:#F3C6D4}
+html[data-look=pervette] .me i{display:none}
+/* titles: a Didone italic, set with air, not shouted */
+html[data-look=pervette] h1,html[data-look=pervette] h2{font:italic 400 clamp(38px,10.5vw,60px)/1.04 var(--display);letter-spacing:-.012em;text-transform:none;color:var(--ink)}
+html[data-look=pervette] main h2{margin:30px 0 10px}
+html[data-look=pervette] .storyhead h2{margin:26px 0 10px}
+html[data-look=pervette] .sub,html[data-look=pervette] .note,html[data-look=pervette] .hero p{font:italic 400 16px/1.55 var(--read);color:var(--mute)}
+html[data-look=pervette] .meta{color:var(--mute);gap:6px 18px}
+html[data-look=pervette] .disc{background:var(--ink)!important;width:7px!important;height:7px!important;box-shadow:none!important}
+html[data-look=pervette] .disc.ring,html[data-look=pervette] .open .disc{background:transparent!important;box-shadow:inset 0 0 0 1px var(--ink)!important}
+/* buttons and links: small spaced capitals; ink for buttons, magenta only as an accent */
+html[data-look=pervette] .btn,html[data-look=pervette] .btn.me-col,html[data-look=pervette] .btn.pink{background:var(--ink);color:#F3C6D4;font:500 11px/1 var(--ui);letter-spacing:.24em;text-transform:uppercase;min-height:44px;padding:0 24px;width:auto}
+html[data-look=pervette] .btn svg{width:11px;height:11px}
+html[data-look=pervette] .link{font:500 10.5px var(--ui);letter-spacing:.22em;text-transform:uppercase;color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px;text-decoration-color:var(--hot)}
+html[data-look=pervette] .link.small{font-size:10px}
+html[data-look=pervette] .in,html[data-look=pervette] .pick{border-bottom:1px solid var(--ink);font:400 19px var(--read);background-color:transparent}
+html[data-look=pervette] .field label{color:var(--mute)}
+html[data-look=pervette] .field label small{font:italic 400 13px var(--read);letter-spacing:0;text-transform:none}
+html[data-look=pervette] .words{font:400 19px/1.6 var(--read);border-left:1px solid var(--hot)}
+/* lists: no bullets, no blocks; hairlines and type */
+html[data-look=pervette] .item{border-top:1px solid var(--hair);padding:18px 0 16px;background:none}
+html[data-look=pervette] .item:last-child{border-bottom:1px solid var(--hair)}
+html[data-look=pervette] .item .t{font:italic 400 26px/1.1 var(--display);color:var(--ink);text-transform:none;letter-spacing:-.005em}
+html[data-look=pervette] .item .state{color:var(--hot)}
+html[data-look=pervette] .item .state .disc{display:none}
+html[data-look=pervette] .item .m{color:var(--mute)}
+html[data-look=pervette] .circname{font:italic 400 24px var(--display);color:var(--ink);text-transform:none;letter-spacing:0}
+html[data-look=pervette] .voices.small{color:var(--mute);gap:2px 0}
+html[data-look=pervette] .voices.small .disc,html[data-look=pervette] .voices .disc{display:none}
+html[data-look=pervette] .voices.small span:not(:last-child)::after{content:"·";margin:0 10px}
+html[data-look=pervette] .voices{display:flex;flex-wrap:wrap;gap:4px 0;font:italic 400 21px/1.4 var(--read);margin:4px 0 26px}
+html[data-look=pervette] .voices > span:not(:last-child)::after{content:"/";font-style:normal;color:var(--hot);margin:0 12px}
+html[data-look=pervette] .voices .open{color:var(--mute)}
+html[data-look=pervette] .invite{border-top:1px solid var(--hair);border-bottom:1px solid var(--hair);padding:18px 0}
+html[data-look=pervette] .invite .k{font:italic 400 15px/1.5 var(--read);color:var(--mute);letter-spacing:0;text-transform:none}
+html[data-look=pervette] .invite code{font:400 11px var(--ui);color:var(--mute)}
+html[data-look=pervette] .heading{color:var(--mute);border-top:0;padding-top:4px}
+/* the turn strip */
+html[data-look=pervette] .strip{border-top:1px solid var(--hair);border-bottom:1px solid var(--hair);min-height:58px}
+html[data-look=pervette] .strip b{font:italic 400 17px var(--read)}
+html[data-look=pervette] .strip .clock{color:var(--mute)}
+html[data-look=pervette] .strip .btn{min-height:40px;padding:0 18px}
+html[data-look=pervette] .amb{font:500 10px var(--ui);letter-spacing:.22em;text-transform:uppercase;color:var(--mute)}
+/* the narrator's notes: quiet */
+html[data-look=pervette] .sofar{margin:6px 0 28px;padding-left:18px;border-left:1px solid var(--hot)}
+html[data-look=pervette] .sofar .k{color:var(--hot);margin-bottom:8px}
+html[data-look=pervette] .sofar p{font:italic 400 16.5px/1.6 var(--read);color:var(--ink)}
+html[data-look=pervette] .gist{font:italic 400 15px/1.55 var(--read);color:var(--mute)}
+/* each passage: a spaced-capital name line over a hairline, then the words */
+html[data-look=pervette] .sec{border-top:1px solid var(--hair);padding:22px 0 26px}
+html[data-look=pervette] .sec .who,html[data-look=pervette] .prev .k{gap:12px;margin-bottom:14px;color:var(--ink)}
+html[data-look=pervette] .sec .who .nm{color:var(--hot)}
+html[data-look=pervette] .sec .who .m{font:500 10.5px var(--ui);letter-spacing:.24em;color:var(--mute)}
+html[data-look=pervette] .sec .who > .disc{display:none}
+html[data-look=pervette] .pbtn{width:28px;height:28px;background:transparent!important;color:var(--ink)!important;box-shadow:inset 0 0 0 1px var(--ink)}
+html[data-look=pervette] .pbtn svg{width:9px;height:9px}
+html[data-look=pervette] .txt,html[data-look=pervette] .prev .txt{font:400 clamp(19px,5vw,21px)/1.62 var(--read);color:var(--ink)!important}
+html[data-look=pervette] .w.hl{background:transparent!important;padding:0;font-style:italic}
+html[data-look=pervette] .w.hl svg{display:none}
+html[data-look=pervette] .w.hl.k-character{color:var(--hot)}
+html[data-look=pervette] .w.hl.k-place{font-style:normal;letter-spacing:.06em;text-transform:uppercase;font-size:.82em}
+html[data-look=pervette] .w.hl.k-object,html[data-look=pervette] .w.hl.k-theme{text-decoration:underline;text-decoration-color:var(--hot);text-decoration-thickness:1px;text-underline-offset:5px}
+html[data-look=pervette] .w.again{text-decoration-color:var(--hot)!important;text-decoration-thickness:1px!important}
+html[data-look=pervette] .fix{margin-top:10px}
+/* home */
+html[data-look=pervette] .hero h1{font-size:clamp(44px,13vw,72px)}
+html[data-look=pervette] .hero svg text{font-family:var(--read);font-style:italic}
+html[data-look=pervette] .hero svg tspan{fill:var(--ink)}
+html[data-look=pervette] .hero svg tspan:nth-child(4n+2){fill:var(--hot)}
+html[data-look=pervette] .hero svg circle{display:none}
+html[data-look=pervette] .hero svg image{filter:brightness(0)}
+/* recording */
+html[data-look=pervette] .countin{font:italic 400 84px var(--display);color:var(--ink)}
+html[data-look=pervette] .timer{font-family:var(--display);font-style:italic;font-weight:400}
+/* finished story */
+html[data-look=pervette] .keep{border-top:1px solid var(--hair)}
+html[data-look=pervette] .keep .k{color:var(--mute)}
+html[data-look=pervette] .colophon{color:var(--mute)}
+html[data-look=pervette] .colophon .looks button{font:inherit;letter-spacing:inherit}
+/* the archive, in this look: a ledger of hairline rows rather than coloured tabs */
+html[data-look=pervette] .sheethead{font:italic 400 clamp(38px,10.5vw,60px)/1.04 var(--display)}
+html[data-look=pervette] .sheethead span{font:500 10.5px var(--ui);letter-spacing:.24em;text-transform:uppercase;color:var(--mute)}
+html[data-look=pervette] .sheet{margin:10px 0 40px}
+html[data-look=pervette] .tab,html[data-look=pervette] .tab:nth-child(n){background:transparent;color:var(--ink);border-top:1px solid var(--hair)}
+html[data-look=pervette] .tab:last-child{border-bottom:1px solid var(--hair)}
+html[data-look=pervette] .tabhead{padding:18px 0 0;height:74px;grid-template-columns:44px 1fr}
+html[data-look=pervette] .tab.open .tabhead{padding-bottom:6px}
+html[data-look=pervette] .num{background:none;width:auto;height:auto;font:500 10.5px var(--ui);letter-spacing:.2em;color:var(--hot);margin-top:12px;display:block}
+html[data-look=pervette] .tt span{font:italic 400 clamp(28px,8vw,40px)/1.08 var(--display);letter-spacing:-.01em;color:var(--ink)}
+html[data-look=pervette] .ico,html[data-look=pervette] .cap{display:none!important}
+html[data-look=pervette] .tabbody{padding:0 0 0 56px}
+html[data-look=pervette] .tab.open .tabbody{padding-bottom:22px}
+html[data-look=pervette] .sum{font:italic 400 16px/1.55 var(--read)}
+html[data-look=pervette] .tabfoot .go{font:500 11px var(--ui);letter-spacing:.24em;text-transform:uppercase;gap:12px}
+html[data-look=pervette] .tabfoot .go .arr{width:30px;height:30px;background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);font-size:13px}
+html[data-look=pervette] .tabfoot .date{font:500 10px var(--ui);letter-spacing:.2em;text-transform:uppercase;color:var(--mute);opacity:1}
+/* the PDF page */
+html[data-look=pervette] .pdoc h1{font:italic 400 48px/1.05 var(--display)}
+html[data-look=pervette] .pdoc .pmeta,html[data-look=pervette] .pvoices,html[data-look=pervette] .ppass .who{font:500 10.5px var(--ui);letter-spacing:.22em;text-transform:uppercase;color:var(--ink)!important}
+html[data-look=pervette] .ppass .who .disc,html[data-look=pervette] .pvoices .disc{display:none}
+html[data-look=pervette] .ppass .who{color:var(--hot)!important}
+@media print{html[data-look=pervette] body{background:var(--bg)!important}}
+html[data-look=pervette] .tabhead{height:auto!important;padding-bottom:16px}
+html[data-look=pervette] .tt{display:block}
+html[data-look=pervette] .tt span{display:inline}
+html[data-look=pervette] .tt .t2::before{content:" "}
 </style>
 </head>
 <body>
@@ -516,9 +512,9 @@ html[data-look=pervette] .tab:nth-child(5n+2) .num,html[data-look=pervette] .tab
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio" preload="none" playsinline></audio>
 <script src="supabase.js"></script>
-<script src="glyphs.js?v=1797668001"></script>
-<script src="mock.js?v=1797668001"></script>
-<script src="ambient.js?v=1797668001"></script>
-<script src="app.js?v=1797668001"></script>
+<script src="glyphs.js?v=1797668658"></script>
+<script src="mock.js?v=1797668658"></script>
+<script src="ambient.js?v=1797668658"></script>
+<script src="app.js?v=1797668658"></script>
 </body>
 </html>
