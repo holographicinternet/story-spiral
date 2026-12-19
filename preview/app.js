@@ -966,7 +966,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       const word = it.mute ? '~' : it.t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') || it.t;
       let size = Math.min(rh * .72, 60); ctx.font = serif(size); const wd = ctx.measureText(word).width; if (wd > rh * 1.7) { size *= rh * 1.7 / wd; ctx.font = serif(size); }
       const base = H / 2 + size * .1;
-      ctx.fillStyle = PV ? HOT : it.ink; ctx.fillText(word, W / 2, base);
+      ctx.fillStyle = PV ? '#0d0d0d' : it.ink; ctx.fillText(word, W / 2, base);   // Pervette: the centre word in black
       // play is a small triangle, pause two bars: centred under the word, never a disc over the spiral's centre
       const my = base + Math.max(13, size * .3), m = 6.5, col = it.s.audio_path ? (PV ? '#0d0d0d' : colorOf(it.s)) : '#cfcfcf';
       ctx.fillStyle = col; ctx.beginPath();
