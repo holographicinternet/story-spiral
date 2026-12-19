@@ -36,6 +36,7 @@ window.mockApi = () => {
     async allMyStories() { const db = load(); return db.stories.filter(s => member(db, s.circle_id)); },
     async story(sid) { const db = load(); const s = db.stories.find(x => x.id === sid); return s && (member(db, s.circle_id) || (s.listen_public && s.status === 'ended')) ? s : null; },
     async finished() { const db = load(); return db.stories.filter(s => s.status === 'ended' && (member(db, s.circle_id) || s.listen_public)).reverse(); },
+    async setHidden(sid, on) { const db = load(); const st = db.stories.find(x => x.id === sid); if (st.created_by !== uid) throw new Error('Only the person who started it can hide it'); st.archive_hidden = !!on; save(db); },
     async setPublic(sid, on) { const db = load(); const st = db.stories.find(x => x.id === sid); if (st.created_by !== uid || st.status !== 'ended') throw new Error('Only the person who started it can share a finished story'); st.listen_public = !!on; save(db); },
     async sections(sid) { const db = load(); const st = db.stories.find(x => x.id === sid); const pub = st && st.listen_public && st.status === 'ended'; return db.sections.filter(x => x.story_id === sid && (pub || canSee(db, x))).sort((a, b) => a.n - b.n); },
     async createCircle(name, player) { const db = load(); const c = {id: id(), name, invite_code: Math.random().toString(16).slice(2, 12), created_by: uid, created_at: nowIso()}; db.circles.push(c); db.players.push({circle_id: c.id, user_id: uid, name: player, color: COLORS[0], seat: 0}); save(db); return c; },

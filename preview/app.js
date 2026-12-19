@@ -90,6 +90,7 @@ function supabaseApi() {
     tick: async story => ok(await sb.rpc('tick_story', {p_story: story})),
     endStory: async story => ok(await sb.rpc('end_story', {p_story: story})),
     setPublic: async (story, on) => ok(await sb.rpc('set_story_public', {p_story: story, p_on: on})),
+    setHidden: async (story, on) => ok(await sb.rpc('set_story_hidden', {p_story: story, p_on: on})),
     finished: async () => ok(await sb.from('stories').select('*').eq('status', 'ended').order('updated_at', {ascending: false})),
     updateTranscript: async (sec, text) => ok(await sb.rpc('update_transcript', {p_section: sec, p_transcript: text})),
     async upload(path, blob, type) { ok(await sb.storage.from('sections').upload(path, blob, {contentType: type, upsert: false})); },
@@ -439,8 +440,9 @@ function finishedHtml(st, listening) {
     else if (mine) share = `<p class="note">Share it with an audience: a listening link lets anyone hear and read the finished story, and nothing else. Everyone’s voices in it will be heard.</p>
       <div class="row"><button class="btn me-col" id="pubOn">Make a listening link</button></div>`;
   }
+  const hideBtn = mine && !listening ? `<button class="link" id="hideBtn">${st.archive_hidden ? 'Show in the archive' : 'Hide from the archive'}</button>` : '';
   return `<div class="keep"><div class="k">Keep it</div>
-    <div class="row"><button class="link" id="pdfBtn">Save as PDF</button><button class="link" id="audBtn">Download the whole recording</button></div>
+    <div class="row"><button class="link" id="pdfBtn">Save as PDF</button><button class="link" id="audBtn">Download the whole recording</button>${hideBtn}</div>
     ${share ? `<div class="k" style="margin-top:26px">Audience</div>${share}` : ''}</div>`;
 }
 function wireFinished(st, secs, players, listening, repaint) {
@@ -448,6 +450,7 @@ function wireFinished(st, secs, players, listening, repaint) {
   $('audBtn').onclick = () => downloadAudio(st, secs, $('audBtn'));
   if ($('pubOn')) $('pubOn').onclick = async () => { try { await api.setPublic(st.id, true); st.listen_public = true; repaint(); share(st.title, `Listen to “${st.title}”, a Medicine Theater story:`, listenUrl(st.id)); } catch (e) { toast(errText(e)); } };
   if ($('pubOff')) $('pubOff').onclick = async () => { if (!confirm('Stop sharing? The listening link will stop working.')) return; try { await api.setPublic(st.id, false); st.listen_public = false; repaint(); } catch (e) { toast(errText(e)); } };
+  if ($('hideBtn')) $('hideBtn').onclick = async () => { try { await api.setHidden(st.id, !st.archive_hidden); st.archive_hidden = !st.archive_hidden; toast(st.archive_hidden ? 'Hidden from the archive.' : 'Back in the archive.'); repaint(); } catch (e) { toast(errText(e)); } };
   if ($('pubCopy')) $('pubCopy').onclick = () => share(st.title, `Listen to “${st.title}”, a Medicine Theater story:`, listenUrl(st.id));
 }
 
@@ -537,30 +540,45 @@ async function printView(id) {
 const PV_OBJ = ['typewriter', 'cassette', 'telephone', 'lips', 'chain', 'pen', 'handset'];
 async function archiveView() {
   setCrumb('#/', '← Story Spiral');
-  const list = await api.finished();
-  const mineCircles = new Set((await api.myCircles()).map(c => c.id));
-  if (!list.length) { view.innerHTML = `<h2>The archive</h2><p class="empty">No finished stories yet. When a story ends, it comes to rest here.</p>`; return; }
+  const all = await api.finished();
+  const myCircles = await api.myCircles();
+  const mineCircles = new Set(myCircles.map(c => c.id));
+  // the person who started a story (or its circle) can hide it from the archive; hidden ones vanish for everyone else
+  const canHide = st => st.created_by === api.uid() || myCircles.some(c => c.id === st.circle_id && c.created_by === api.uid());
   const day = st => new Date(st.updated_at || st.created_at).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
   const icon = (st, i) => LOOK === 'pervette' ? '' : glyphSVG((st.threads || [])[0]?.glyph || ['spiral', 'feather', 'wave', 'candle', 'shell', 'book', 'portal'][i % 7], '#0d0d0d', 'tabglyph');
-  view.innerHTML = `<h2 class="sheethead">The archive <span>${list.length} ${list.length === 1 ? 'story' : 'stories'}</span></h2>
-    <div class="sheet">${list.map((st, i) => { const own = mineCircles.has(st.circle_id); const words = (st.title || '').trim().split(/\s+/); return `
-      <section class="tab${i === 0 ? ' open' : ''}" data-i="${i}" style="--k:${i}">
-        <button class="tabhead" aria-expanded="${i === 0}" aria-controls="tb${i}">
+  let showHidden = false;
+  const tabHtml = (st, i, open) => { const own = mineCircles.has(st.circle_id); const words = (st.title || '').trim().split(/\s+/); return `
+      <section class="tab${open ? ' open' : ''}${st.archive_hidden ? ' is-hidden' : ''}" data-i="${i}" style="--k:${i}">
+        <button class="tabhead" aria-expanded="${open}" aria-controls="tb${i}">
           <span class="num">${i + 1}</span>
           <span class="tt"><span class="t1">${esc(words.slice(0, Math.ceil(words.length / 2)).join(' '))}</span><span class="t2">${esc(words.slice(Math.ceil(words.length / 2)).join(' '))}</span></span>
-          <span class="cap"><b>${MODES[st.mode]}</b><b>${st.turn_count} ${st.turn_count === 1 ? 'passage' : 'passages'}</b><i>${own ? (st.listen_public ? 'Yours · shared' : 'Yours') : 'Shared with you'}</i></span>
+          <span class="cap"><b>${MODES[st.mode]}</b><b>${st.turn_count} ${st.turn_count === 1 ? 'passage' : 'passages'}</b><i>${st.archive_hidden ? 'Hidden from the archive' : own ? (st.listen_public ? 'Yours · shared' : 'Yours') : 'Shared with you'}</i></span>
           <span class="ico">${icon(st, i)}</span>
         </button>
         <div class="tabbody" id="tb${i}"><div class="tbin">
           ${st.summary ? `<p class="sum">${esc(st.summary)}</p>` : ''}
-          <div class="tabfoot"><a class="go" href="${own ? '#/s/' : '#/listen/'}${st.id}"><span class="arr">→</span>Listen</a><a class="link small" href="#/s/${st.id}/print">Save as PDF</a><span class="date">${esc(day(st))}</span></div>
+          <div class="tabfoot"><a class="go" href="${own ? '#/s/' : '#/listen/'}${st.id}"><span class="arr">→</span>Listen</a><a class="link small" href="#/s/${st.id}/print">Save as PDF</a>${canHide(st) ? `<button class="link small" data-hide="${st.id}">${st.archive_hidden ? 'Show in the archive' : 'Hide from the archive'}</button>` : ''}<span class="date">${esc(day(st))}</span></div>
         </div></div>
-      </section>`; }).join('')}</div>`;
-  view.querySelectorAll('.tabhead').forEach(b => b.onclick = () => {
-    const tab = b.closest('.tab'), was = tab.classList.contains('open');
-    view.querySelectorAll('.tab.open').forEach(t => { t.classList.remove('open'); t.querySelector('.tabhead').setAttribute('aria-expanded', 'false'); });
-    if (!was) { tab.classList.add('open'); b.setAttribute('aria-expanded', 'true'); }
-  });
+      </section>`; };
+  const paint = () => {
+    const shown = all.filter(st => !st.archive_hidden), hidden = all.filter(st => st.archive_hidden && canHide(st));
+    const list = showHidden ? [...shown, ...hidden] : shown;
+    view.innerHTML = `<h2 class="sheethead">The archive <span>${shown.length} ${shown.length === 1 ? 'story' : 'stories'}</span></h2>
+      ${list.length ? `<div class="sheet">${list.map((st, i) => tabHtml(st, i, i === 0)).join('')}</div>` : `<p class="empty">No finished stories ${hidden.length ? 'showing' : 'yet'}. When a story ends, it comes to rest here.</p>`}
+      ${hidden.length ? `<p class="note hidnote">${hidden.length} hidden by you · <button class="link small" id="togHidden">${showHidden ? 'Put them away' : 'Show them'}</button></p>` : ''}`;
+    view.querySelectorAll('.tabhead').forEach(b => b.onclick = () => {
+      const tab = b.closest('.tab'), was = tab.classList.contains('open');
+      view.querySelectorAll('.tab.open').forEach(t => { t.classList.remove('open'); t.querySelector('.tabhead').setAttribute('aria-expanded', 'false'); });
+      if (!was) { tab.classList.add('open'); b.setAttribute('aria-expanded', 'true'); }
+    });
+    view.querySelectorAll('[data-hide]').forEach(b => b.onclick = async () => {
+      const st = all.find(x => x.id === b.dataset.hide);
+      try { await api.setHidden(st.id, !st.archive_hidden); st.archive_hidden = !st.archive_hidden; toast(st.archive_hidden ? `“${st.title}” is hidden from the archive.` : `“${st.title}” is back in the archive.`); paint(); } catch (e) { toast(errText(e)); }
+    });
+    if ($('togHidden')) $('togHidden').onclick = () => { showHidden = !showHidden; paint(); };
+  };
+  paint();
 }
 
 function notifyTurn(st) {
