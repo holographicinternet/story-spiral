@@ -289,6 +289,10 @@ html[data-look=type] .timer{font-weight:400}
 .pick:focus{outline:0;border-bottom-color:var(--ink)}
 .pick:focus-visible{outline:2px solid var(--royal);outline-offset:3px}
 html[data-look=type] .pick{border-bottom:2px dotted var(--ink);font-size:17px}
+
+.spin{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pbtn svg.spin{width:14px;height:14px}
 </style>
 </head>
 <body>

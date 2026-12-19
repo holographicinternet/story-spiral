@@ -10,6 +10,7 @@ const $ = id => document.getElementById(id);
 const view = $('view');
 const PLAY = '<svg viewBox="0 0 16 16"><path d="M3.5 1.5l11 6.5-11 6.5z" fill="currentColor"/></svg>';
 const WAVE = '<svg viewBox="0 0 24 24" fill="none" stroke="#1a1714" stroke-width="1.6" stroke-linecap="round"><path d="M2 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/><path d="M2 17c2-3 4-3 6 0s4 3 6 0 4-3 6 0" opacity=".5"/></svg>';
+const SPIN = '<svg viewBox="0 0 16 16" class="spin"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="24 40" stroke-linecap="round"/></svg>';
 const PAUSE = '<svg viewBox="0 0 16 16"><rect x="3" y="1.5" width="3.6" height="13" fill="currentColor"/><rect x="9.4" y="1.5" width="3.6" height="13" fill="currentColor"/></svg>';
 // Palette (brief): each seat has a voice colour; text uses a readable ink of it; keyword fills are pale.
 const SEAT = ['#EF3A9D', '#3155A4', '#FF4815', '#009B58', '#F9C900', '#008D91', '#65BFEB'];
@@ -366,11 +367,12 @@ function editWords(s) {
 /* ---------------- playback ---------------- */
 const audio = $('audio');
 let playingId = null, playBtn = null;
-let playReq = 0, seekGuard = null;   // seekGuard: where playback is meant to start, so the spiral doesn't follow a half-finished seek
+let playReq = 0, seekGuard = null, playPending = 0;   // playPending: when Play was pressed and the voice hasn't started yet   // seekGuard: where playback is meant to start, so the spiral doesn't follow a half-finished seek
 async function playSection(s, t = 0, btn = null) {
   if (!s?.audio_path) return;
   if (playingId === s.id && !audio.paused && !t) { audio.pause(); return; }
   const my = ++playReq;   // a newer tap wins; older requests quietly drop out
+  playPending = performance.now(); if (btn) btn.innerHTML = SPIN;
   try {
     if (playingId !== s.id) { const u = await api.audioUrl(s.audio_path); if (my !== playReq) return; audio.src = u; playingId = s.id; }
     await new Promise(r => { if (audio.readyState >= 1) r(); else { audio.onloadedmetadata = r; setTimeout(r, 2000); } });
@@ -381,8 +383,10 @@ async function playSection(s, t = 0, btn = null) {
     await audio.play();
     if (t > 1 && Math.abs(audio.currentTime - t) > 1.5) { try { audio.currentTime = t; } catch (e) {} }
     if (playBtn) playBtn.innerHTML = PLAY; playBtn = btn; if (btn) btn.innerHTML = PAUSE;
-  } catch (e) { if (e?.name === 'AbortError' || my !== playReq) return; toast('Couldn’t play that: ' + errText(e)); }
+  } catch (e) { if (e?.name === 'AbortError' || my !== playReq) return; playPending = 0; if (btn) btn.innerHTML = PLAY; toast('Couldn’t play that: ' + errText(e)); }
 }
+// the voice has actually started (or stopped): the waiting is over
+audio.addEventListener('playing', () => { playPending = 0; });
 audio.addEventListener('pause', () => { if (playBtn) playBtn.innerHTML = PLAY; });
 audio.addEventListener('play', () => { if (playBtn) playBtn.innerHTML = PAUSE; });
 
@@ -420,12 +424,12 @@ async function turnView(id) {
   function idle(msg) {
     stage.innerHTML = `<div class="rec"><button class="recbtn" id="rb" aria-label="Start recording">${ring(0, false)}</button><div class="timer">0:00</div>
       <div class="status">${msg || `Tap and let it come through · ${fmt(minS)} to ${fmt(maxS)}`}</div></div>
-      ${canRec ? '' : '<p class="note" style="text-align:center">This browser can’t record. Upload a memo or write your part.</p>'}
+      ${canRec ? '' : '<p class="note" style="text-align:center">This browser can’t record. Upload a voice memo instead.</p>'}
       ${canRec ? `<label class="ambrow"><input type="checkbox" id="ambRec" ${Ambient.enabled() ? 'checked' : ''}> Ambience while you record · best with headphones</label>` : ''}
-      <div class="alts"><button class="link" id="upIt">Upload a voice memo</button><button class="link" id="writeIt">Write my part instead</button></div>
+      <div class="alts"><button class="link" id="upIt">Upload a voice memo</button>${/[?&]mock\b/.test(location.search) ? '<button class="link" id="writeIt">Write (test mode only)</button>' : ''}</div>
       <input type="file" id="upF" accept="audio/*,.m4a,.mp3,.wav,.aac,.caf" hidden>`;
     $('rb').onclick = start; $('rb').disabled = !canRec;
-    $('writeIt').onclick = () => review(true);
+    if ($('writeIt')) $('writeIt').onclick = () => review(true);   // test mode only: every real part is a recording
     $('upIt').onclick = () => $('upF').click();
     if ($('ambRec')) $('ambRec').onchange = () => Ambient.setEnabled($('ambRec').checked);
     $('upF').onchange = () => { const f = $('upF').files[0]; if (f) useMemo(f); };
@@ -469,7 +473,7 @@ async function turnView(id) {
       <div class="field"><label for="tx">${writing ? 'Your part' : 'Your words'} <small id="txs">${writing ? '' : '· Transcribing…'}</small></label><textarea class="words" id="tx" placeholder="${writing ? 'Carry the story on…' : ''}"></textarea></div>
       ${writing ? '' : '<p class="note">Your recording is sent to OpenAI to be written out. Fix anything before you pass it on.</p>'}
       <p class="err" id="er"></p>
-      <div class="row"><button class="btn me-col" id="pass">Pass it on</button><button class="link" id="again">${writing ? 'Record instead' : 'Record again'}</button></div>`;
+      <div class="row"><button class="btn me-col" id="pass">Pass it on</button><button class="link" id="again">Record again</button></div>`;
     if (url) {
       const a = $('rvA'), sk = $('rvSeek'), tm = $('rvTm'), pbn = $('rvPlay'); let dragging = false;
       const d = () => isFinite(a.duration) && a.duration ? a.duration : dur || 1;
@@ -495,8 +499,8 @@ async function turnView(id) {
         segments = r.segments || null;
         if (!$('tx').value.trim()) $('tx').value = r.text || '';
         $('txs').textContent = '· Fix anything before you pass it on';
-      } catch (e) { $('txs').textContent = '· Couldn’t transcribe: ' + errText(e) + '. Type a line, or pass it on as voice only.'; }
-    } catch (e) { $('er').textContent = 'The recording didn’t upload: ' + errText(e); $('pass').disabled = false; path = null; }
+      } catch (e) { $('txs').textContent = '· Couldn’t transcribe: ' + errText(e) + '. Type what you said, or pass it on as voice only.'; }
+    } catch (e) { $('er').textContent = 'The recording didn’t upload: ' + errText(e) + '. Try Record again.'; $('pass').disabled = true; path = null; }
   }
   async function pass() {
     $('pass').disabled = true;
@@ -692,7 +696,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   ctl.innerHTML = `<button class="amb" id="amb" aria-pressed="true">${WAVE}<span>Ambience</span></button>`;
   const pb = {_on: false};
   function paintPlay() { pb._on = isMine(); cv.setAttribute('aria-pressed', pb._on); draw(); }
-  const togglePlay = () => { Scrub.ctx(); if (isMine()) { audio.pause(); Ambient.stop(); } else playHere(); };
+  const togglePlay = () => { Scrub.ctx(); if (playPending) { playReq++; playPending = 0; audio.pause(); draw(); return; } if (isMine()) { audio.pause(); Ambient.stop(); } else playHere(); };   // a tap while loading cancels
   cv.tabIndex = 0; cv.setAttribute('role', 'button');
   cv.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); togglePlay(); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setX(xc + (e.key === 'ArrowRight' ? 40 : -40)); } });
   const ab = $('amb'), paintAmb = () => { ab.setAttribute('aria-pressed', Ambient.enabled()); ab.querySelector('span').textContent = Ambient.enabled() ? 'Ambience' : 'Ambience off'; };
@@ -764,7 +768,8 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       // play is a small triangle, pause two bars: centred under the word, never a disc over the spiral's centre
       const my = base + Math.max(13, size * .3), m = 6.5, col = it.s.audio_path ? colorOf(it.s) : '#cfcfcf';
       ctx.fillStyle = col; ctx.beginPath();
-      if (pb._on) { ctx.rect(W / 2 - m * .85, my - m, m * .6, m * 2); ctx.rect(W / 2 + m * .25, my - m, m * .6, m * 2); }
+      if (playPending && performance.now() - playPending < 15000) { ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; const a0 = performance.now() / 160; ctx.arc(W / 2, my, m * .95, a0, a0 + Math.PI * 1.35); ctx.stroke(); ctx.beginPath(); }
+      else if (pb._on) { ctx.rect(W / 2 - m * .85, my - m, m * .6, m * 2); ctx.rect(W / 2 + m * .25, my - m, m * .6, m * 2); }
       else { ctx.moveTo(W / 2 - m * .75, my - m); ctx.lineTo(W / 2 + m * 1.05, my); ctx.lineTo(W / 2 - m * .75, my + m); ctx.closePath(); }
       ctx.fill();
       ctx.font = `400 ${Math.max(11, Math.min(12.5, rh * .12))}px Inter, Helvetica, sans-serif`; ctx.fillStyle = '#6b6b6b';
@@ -812,6 +817,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   cv.addEventListener('wheel', e => { if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; e.preventDefault(); Scrub.ctx(); if (isMine()) { wasPlaying = true; audio.pause(); } setX(xc + e.deltaX * .6); scrubHere(); clearTimeout(wheelT); wheelT = setTimeout(settle, 350); }, {passive: false});
   function tick() {
     if (!alive) return; requestAnimationFrame(tick);
+    if (playPending) draw();
     if (inertia) { vel *= .94; if (Math.abs(vel) < .01) { inertia = false; vel = 0; settle(); } else { setX(xc + vel * 16); scrubHere(); } return; }
     if (!drag && isMine() && !audio.seeking && audio.readyState >= 3) {
       const g = seekGuard; if (g && g.id === playingId && performance.now() < g.until && Math.abs(audio.currentTime - g.t) > 1.2) { /* still landing: hold still */ }
