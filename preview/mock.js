@@ -66,7 +66,6 @@ window.mockApi = () => {
     },
     async tick(sid) {
       const db = load(); const st = db.stories.find(x => x.id === sid); if (!st || st.status !== 'open') return;
-      { const last = db.sections.filter(x => x.story_id === sid).sort((a, b) => b.n - a.n)[0]; if (st.turn_count > 0 && last && last.seat === st.turn_seat) return; }
       if (db.players.filter(p => p.circle_id === st.circle_id).length < 2) return;
       if (!(st.window_minutes > 0)) return;   // no time limit
       if (Date.now() > new Date(st.turn_started_at).getTime() + st.window_minutes * 60000) {   // time's up: it passes to the next person

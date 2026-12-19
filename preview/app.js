@@ -130,7 +130,7 @@ const clock = ms => { if (!isFinite(ms)) return ''; ms = Math.max(0, ms); const 
 function turnLine(ts) {
   if (ts.kind === 'ended') return 'Complete';
   if (ts.kind === 'alone') return 'Waiting for someone to join';
-  if (ts.kind === 'mine') return isFinite(ts.left) ? `Your turn · ${clock(ts.left)} left` : 'Your turn';
+  if (ts.kind === 'mine') return !isFinite(ts.left) ? 'Your turn' : ts.left <= 0 ? 'Time’s up · passing on' : `Your turn · ${clock(ts.left)} left`;
   if (ts.kind === 'passing') return `Time’s up · passing on`;
   return `${ts.holder ? ts.holder.name : 'Someone'}'s turn${isFinite(ts.left) ? ' · ' + clock(ts.left) : ''}`;
 }
@@ -198,21 +198,38 @@ async function homeView() {
     return;
   }
   const people = Object.fromEntries(await Promise.all(circles.map(async c => [c.id, await api.players(c.id)])));
+  // turns whose time has run out are handed on first, so home never shows a frozen clock
+  const stale = stories.filter(st => st.status === 'open' && people[st.circle_id] && Date.now() > deadline(st));
+  if (stale.length) { await Promise.all(stale.map(st => api.tick(st.id).catch(() => {}))); const fresh = await api.allMyStories(); stories.splice(0, stories.length, ...fresh); }
   const states = stories.filter(st => people[st.circle_id]).map(st => ({st, ts: turnState(st, people[st.circle_id])}));
   const waiting = states.filter(({ts}) => ts.kind === 'mine');
-  const nameOf = id => (circles.find(c => c.id === id) || {}).name || '';
-  view.innerHTML = `${waiting.length ? `<h2>Waiting for you</h2>
-      ${waiting.map(({st, ts}) => `<a class="item" href="#/s/${st.id}/turn"><span class="t">${esc(st.title)}</span><span class="state mine"><i class="disc" style="background:${ts.me?.color || 'var(--ink)'}"></i>${isFinite(ts.left) ? 'Your turn · ' + clock(ts.left) : 'Your turn'}</span><span class="m">${esc(nameOf(st.circle_id))}</span></a>`).join('')}` : ''}
-    <h2 style="margin-top:${waiting.length ? 30 : 14}px">Your circles</h2>
+  const circleOf = id => circles.find(c => c.id === id) || {};
+  const tone = id => CIRCLE_TONES[(hashStr(id) >>> 0) % CIRCLE_TONES.length];
+  const toneVars = id => { const [pale, bright, on] = tone(id); return `--cc:${pale};--cb:${bright};--con:${on}`; };
+  const timeLeft = ts => !isFinite(ts.left) ? 'No time limit' : ts.left <= 0 ? 'Time’s up' : `${clock(ts.left)} left`;
+  view.innerHTML = `
+    ${waiting.length ? `<section class="hm-next"><div class="hm-k">Waiting for you</div>
+      ${waiting.map(({st, ts}) => `<a class="nextcard" href="#/s/${st.id}/turn" style="${toneVars(st.circle_id)}">
+        <span class="nc-circle">${esc(circleOf(st.circle_id).name || '')}</span>
+        <span class="nc-title">${esc(st.title)}</span>
+        <span class="nc-foot"><span class="nc-time">${esc(timeLeft(ts))}</span><span class="nc-go">Take your turn <span aria-hidden="true">→</span></span></span></a>`).join('')}</section>` : ''}
+    <section class="hm-circles"><div class="hm-k">Your circles</div>
     ${circles.map(c => {
-      const ss = states.filter(x => x.st.circle_id === c.id);
-      return `<div class="circ"><a class="circname" href="#/c/${c.id}">${esc(c.name)}</a>
-        <div class="voices small">${people[c.id].map(p => `<span><i class="disc" style="background:${p.color}"></i>${esc(p.name)}</span>`).join('')}</div>
-        ${ss.length ? ss.map(({st, ts}) => `<a class="item" href="#/s/${st.id}"><span class="t">${esc(st.title)}</span>${stateHtml(ts, st)}<span class="m">${MODES[st.mode]} · ${st.turn_count} ${st.turn_count === 1 ? 'section' : 'sections'}</span></a>`).join('') : '<p class="empty" style="padding:6px 0">No stories yet.</p>'}</div>`;
-    }).join('')}
-    <p class="note" style="margin-top:36px"><a class="link small" href="#/archive">The archive of finished stories</a> <span style="padding:0 8px">·</span> <a class="link small" href="#/new">Start a new circle</a></p>`;
+      const ss = states.filter(x => x.st.circle_id === c.id), open = ss.filter(x => x.ts.kind !== 'ended'), done = ss.length - open.length;
+      return `<div class="ccard" data-c="${c.id}" style="${toneVars(c.id)}">
+        <a class="cc-name" href="#/c/${c.id}">${esc(c.name)}</a>
+        <div class="cc-voices">${people[c.id].map(p => `<span><i class="disc" style="background:${p.color}"></i>${esc(p.name)}</span>`).join('')}</div>
+        ${open.length ? `<div class="cc-stories">${open.map(({st, ts}) => `<a class="cc-st" href="#/s/${st.id}"><span class="t">${esc(st.title)}</span>${stateHtml(ts, st)}</a>`).join('')}</div>` : '<p class="cc-none">No story going round right now.</p>'}
+        <div class="cc-foot">${done ? `<a href="#/archive">${done} finished</a>` : '<span></span>'}<a href="#/c/${c.id}/new">Start a story</a></div>
+      </div>`;
+    }).join('')}</section>
+    <p class="hm-links"><a class="link small" href="#/archive">The archive</a><a class="link small" href="#/new">Start a new circle</a></p>`;
+  view.querySelectorAll('.ccard').forEach(card => card.addEventListener('click', e => { if (!e.target.closest('a')) go('#/c/' + card.dataset.c); }));
   every(1000, () => states.forEach(({st}) => { const el = view.querySelector(`[data-st="${st.id}"]`); if (el) el.outerHTML = stateHtml(turnState(st, people[st.circle_id]), st); }));
 }
+// each circle keeps one light Riso tone (and a bright one for its "your turn" card)
+const CIRCLE_TONES = [['#FFF1A6', '#FFE017', '#0d0d0d'], ['#FDD3E6', '#FF48B0', '#0d0d0d'], ['#D2E0F6', '#3255A4', '#FFFFFF'], ['#CDEBD7', '#00A95C', '#0d0d0d'], ['#FFDCCC', '#FF6C2F', '#0d0d0d'], ['#CBEDEA', '#00838A', '#FFFFFF']];
+const hashStr = s => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h; };
 
 /* ---------------- circles ---------------- */
 function newCircleView() {

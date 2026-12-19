@@ -500,6 +500,49 @@ html[data-look=pervette] .tabhead{height:auto!important;padding-bottom:16px}
 html[data-look=pervette] .tt{display:block}
 html[data-look=pervette] .tt span{display:inline}
 html[data-look=pervette] .tt .t2::before{content:" "}
+/* ---------- home: what's waiting for you, then your circles as tinted cards ---------- */
+.hm-k{font:500 12px/1 var(--ui);letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin:26px 0 12px}
+.hm-next{display:grid;gap:12px}
+.nextcard{display:grid;gap:10px;padding:18px 20px 16px;background:var(--cb);color:var(--con);text-decoration:none;border-radius:2px}
+.nc-circle{font:500 12px var(--ui);letter-spacing:.12em;text-transform:uppercase;opacity:.8}
+.nc-title{font:500 clamp(34px,10vw,48px)/1.02 var(--ui);letter-spacing:-.025em}
+.nc-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px;padding-top:12px;border-top:1px solid currentColor;border-top-color:color-mix(in srgb,currentColor 30%,transparent)}
+.nc-time{font:500 13px var(--ui);font-variant-numeric:tabular-nums}
+.nc-go{font:600 15px var(--ui)}
+.hm-circles{display:grid;gap:12px}
+.hm-circles .hm-k{margin-bottom:0}
+.ccard{background:var(--cc);padding:18px 20px 14px;border-radius:2px;cursor:pointer}
+.cc-name{display:block;font:500 clamp(26px,7.5vw,32px)/1.1 var(--ui);letter-spacing:-.02em;color:var(--ink);text-decoration:none}
+.cc-voices{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 14px;font:400 13.5px var(--ui);color:var(--ink)}
+.cc-voices span{display:inline-flex;align-items:center;gap:6px}
+.cc-voices .disc{width:9px;height:9px}
+.cc-stories{display:grid;border-top:1px solid rgba(0,0,0,.14)}
+.cc-st{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:11px 0;border-bottom:1px solid rgba(0,0,0,.14);text-decoration:none;color:var(--ink)}
+.cc-st .t{font:500 17px/1.25 var(--ui)}
+.cc-st .state{font-size:12.5px;white-space:nowrap}
+.cc-none{font:italic 400 15px var(--read);color:var(--mute);margin:0 0 6px}
+.cc-foot{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font:500 13px var(--ui)}
+.cc-foot a{color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.hm-links{display:flex;gap:22px;flex-wrap:wrap;margin:30px 0 10px}
+/* Typewriter */
+html[data-look=type] .nc-title,html[data-look=type] .cc-name{font-family:"Courier Prime",monospace;font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:clamp(24px,7vw,34px)}
+html[data-look=type] .cc-st .t{font-family:"Courier Prime",monospace;text-transform:uppercase;letter-spacing:.06em;font-size:15px}
+html[data-look=type] .hm-k,html[data-look=type] .nc-circle,html[data-look=type] .nc-time,html[data-look=type] .nc-go,html[data-look=type] .cc-voices,html[data-look=type] .cc-foot{font-family:"Courier Prime",monospace;letter-spacing:.12em;text-transform:uppercase}
+/* Pervette: no tints; an ink card for your turn, hairline ledger for circles */
+html[data-look=pervette] .hm-k{font:500 10.5px var(--ui);letter-spacing:.24em;color:var(--mute)}
+html[data-look=pervette] .nextcard{background:var(--ink);color:#F3C6D4}
+html[data-look=pervette] .nc-circle,html[data-look=pervette] .nc-time{font:500 10.5px var(--ui);letter-spacing:.24em}
+html[data-look=pervette] .nc-title{font:italic 400 clamp(36px,10vw,52px)/1.04 var(--display);letter-spacing:-.01em}
+html[data-look=pervette] .nc-go{font:500 11px var(--ui);letter-spacing:.24em;text-transform:uppercase;color:#fff}
+html[data-look=pervette] .ccard{background:transparent;border-top:1px solid var(--hair);padding:18px 0 10px}
+html[data-look=pervette] .cc-name{font:italic 400 30px/1.1 var(--display)}
+html[data-look=pervette] .cc-voices{font:500 10px var(--ui);letter-spacing:.22em;text-transform:uppercase;color:var(--mute)}
+html[data-look=pervette] .cc-voices .disc{display:none}
+html[data-look=pervette] .cc-voices span:not(:last-child)::after{content:"·";margin-left:12px}
+html[data-look=pervette] .cc-stories,html[data-look=pervette] .cc-st{border-color:var(--hair)}
+html[data-look=pervette] .cc-st .t{font:italic 400 20px var(--display)}
+html[data-look=pervette] .cc-foot{font:500 10px var(--ui);letter-spacing:.22em;text-transform:uppercase}
+html[data-look=pervette] .cc-foot a{text-decoration-color:var(--hot)}
 </style>
 </head>
 <body>
@@ -512,9 +555,9 @@ html[data-look=pervette] .tt .t2::before{content:" "}
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio" preload="none" playsinline></audio>
 <script src="supabase.js"></script>
-<script src="glyphs.js?v=1797668658"></script>
-<script src="mock.js?v=1797668658"></script>
-<script src="ambient.js?v=1797668658"></script>
-<script src="app.js?v=1797668658"></script>
+<script src="glyphs.js?v=1797671549"></script>
+<script src="mock.js?v=1797671549"></script>
+<script src="ambient.js?v=1797671549"></script>
+<script src="app.js?v=1797671549"></script>
 </body>
 </html>
