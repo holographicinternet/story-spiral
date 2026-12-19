@@ -162,18 +162,32 @@ function heroSpiral() {
     <g mask="url(#heroMask)"><g class="heroTurn">${dots}<text font-family="Inter, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="500" letter-spacing=".2"><textPath href="#heroPath">${spans}</textPath></text></g></g>
     <image href="key-mark.png" x="${C - 38}" y="${C - 22}" width="76" height="44"/></svg>`;
 }
+// Home: people arrive by invitation, so it orients them — what's waiting for you, then your circles.
+// Starting a circle is a small link at the bottom for now.
 async function homeView() {
   const [circles, stories] = await Promise.all([api.myCircles(), api.allMyStories()]);
-  const byCircle = {};
-  for (const s of stories) (byCircle[s.circle_id] ||= []).push(s);
-  view.innerHTML = `<div class="hero">${heroSpiral()}
-      <h1>Story Spiral</h1><p>A story passed around a circle of voices. Each one carries it on, and it comes back changed.</p>
-      <a class="btn pink" href="#/new">Start a circle</a></div>
-    ${circles.length ? `<div class="heading" style="margin-top:28px"><span>Your circles</span></div>` + circles.map(c => {
-      const ss = byCircle[c.id] || [];
-      return `<a class="item" href="#/c/${c.id}"><span class="t">${esc(c.name)}</span><span class="m">${ss.length ? ss.length + (ss.length === 1 ? ' story' : ' stories') : 'No stories yet'}</span></a>`;
-    }).join('') : '<p class="note" style="text-align:center">Or open an invite link a friend sent you.</p>'}
-    <p class="note" style="margin-top:30px;text-align:center">Testing alone? Open this page in another browser or a private window: each one is a separate player.</p>`;
+  if (!circles.length) {
+    view.innerHTML = `<div class="hero">${heroSpiral()}
+        <h1>Story Spiral</h1><p>A story passed around a circle of voices. Each one carries it on, and it comes back changed.</p>
+        <p style="color:var(--ink)">Story Spiral is played in circles, by invitation. Open the invite link you were sent to join one.</p></div>
+      <p class="note" style="margin-top:40px;text-align:center"><a class="link small" href="#/new">Start a new circle</a></p>`;
+    return;
+  }
+  const people = Object.fromEntries(await Promise.all(circles.map(async c => [c.id, await api.players(c.id)])));
+  const states = stories.filter(st => people[st.circle_id]).map(st => ({st, ts: turnState(st, people[st.circle_id])}));
+  const waiting = states.filter(({ts}) => ts.kind === 'mine' || (ts.kind === 'open' && ts.me));
+  const nameOf = id => (circles.find(c => c.id === id) || {}).name || '';
+  view.innerHTML = `${waiting.length ? `<h2>Waiting for you</h2>
+      ${waiting.map(({st, ts}) => `<a class="item" href="#/s/${st.id}/turn"><span class="t">${esc(st.title)}</span><span class="state mine"><i class="disc" style="background:${ts.me?.color || 'var(--ink)'}"></i>${ts.kind === 'mine' ? 'Your turn · ' + clock(ts.left) : 'Open · catch it'}</span><span class="m">${esc(nameOf(st.circle_id))}</span></a>`).join('')}` : ''}
+    <h2 style="margin-top:${waiting.length ? 30 : 14}px">Your circles</h2>
+    ${circles.map(c => {
+      const ss = states.filter(x => x.st.circle_id === c.id);
+      return `<div class="circ"><a class="circname" href="#/c/${c.id}">${esc(c.name)}</a>
+        <div class="voices small">${people[c.id].map(p => `<span><i class="disc" style="background:${p.color}"></i>${esc(p.name)}</span>`).join('')}</div>
+        ${ss.length ? ss.map(({st, ts}) => `<a class="item" href="#/s/${st.id}"><span class="t">${esc(st.title)}</span>${stateHtml(ts, st)}<span class="m">${MODES[st.mode]} · ${st.turn_count} ${st.turn_count === 1 ? 'section' : 'sections'}</span></a>`).join('') : '<p class="empty" style="padding:6px 0">No stories yet.</p>'}</div>`;
+    }).join('')}
+    <p class="note" style="margin-top:36px"><a class="link small" href="#/new">Start a new circle</a></p>`;
+  every(1000, () => states.forEach(({st}) => { const el = view.querySelector(`[data-st="${st.id}"]`); if (el) el.outerHTML = stateHtml(turnState(st, people[st.circle_id]), st); }));
 }
 
 /* ---------------- circles ---------------- */
@@ -592,7 +606,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   const meas = document.createElement('canvas').getContext('2d');
   const TYPE = LOOK === 'type';
   const font = px => TYPE ? `400 ${px}px "Courier Prime", "Courier New", monospace` : `400 ${px}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the spiral sets its words in a sans (or the typewriter face)
-  const serif = px => TYPE ? `400 ${px * .8}px "Courier Prime", "Courier New", monospace` : `${px}px "Instrument Serif", Georgia, serif`;
+  const serif = px => TYPE ? `400 ${px * .8}px "Courier Prime", "Courier New", monospace` : `400 ${px * .74}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the centre word in the spiral's own face
   let items = [], xc = 0, W = 0, H = 0, zf = 1, cur = -1, dpr = 1;
   marksBy = marksBy || storyMarks(secs);
   function build() {
