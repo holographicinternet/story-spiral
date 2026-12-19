@@ -210,7 +210,7 @@ async function homeView() {
   const timeLeft = ts => !isFinite(ts.left) ? 'No time limit' : ts.left <= 0 ? 'Time’s up' : `${clock(ts.left)} left`;
   view.innerHTML = `
     ${waiting.length ? `<section class="hm-next"><div class="hm-k">Waiting for you</div>
-      ${waiting.map(({st, ts}) => `<a class="nextcard" href="#/s/${st.id}/turn" style="${toneVars(st.circle_id)}">
+      ${waiting.map(({st, ts}) => `<a class="nextcard" href="#/s/${st.id}/turn">
         <span class="nc-circle">${esc(circleOf(st.circle_id).name || '')}</span>
         <span class="nc-title">${esc(st.title)}</span>
         <span class="nc-foot"><span class="nc-time">${esc(timeLeft(ts))}</span><span class="nc-go">Take your turn <span aria-hidden="true">→</span></span></span></a>`).join('')}</section>` : ''}
