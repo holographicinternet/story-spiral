@@ -451,6 +451,59 @@ html[data-look=pervette] .colophon .wrap{position:relative}
 html[data-look=pervette] .colophon .wrap::before{display:block;width:58px;height:58px;background-image:url(pv/typewriter.png);flex-basis:100%;max-width:58px;margin-bottom:2px}
 html[data-look=pervette] .fix{display:inline-flex;align-items:center;gap:6px}
 html[data-look=pervette] .fix::before{width:12px;height:22px;background-image:url(pv/pen.png);transform:rotate(28deg)}
+/* ---------- the archive: a stack of coloured index tabs ---------- */
+.sheethead{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.sheethead span{font:400 13px var(--ui);color:var(--mute);letter-spacing:0;text-transform:none}
+.sheet{margin:14px -20px 40px;--c1:#FFD15C;--c2:#C6B8B2;--c3:#FDBDEF;--c4:#87A4DD;--c5:#5E7446;--tx:#0d0d0d}
+.tab{background:var(--c1);color:var(--tx);border-top:1px solid rgba(0,0,0,.08)}
+.tab:nth-child(5n+2){background:var(--c2)}.tab:nth-child(5n+3){background:var(--c3)}.tab:nth-child(5n+4){background:var(--c4)}.tab:nth-child(5n){background:var(--c5)}
+.tabhead{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:40px 1fr 50px;gap:0 12px;align-items:start;width:100%;padding:14px 20px 0;height:92px;overflow:hidden;transition:height .32s ease}
+.tab.open .tabhead{height:auto;padding-bottom:10px}
+.tabhead:focus-visible{outline:3px solid #0d0d0d;outline-offset:-3px}
+.num{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.35);display:grid;place-items:center;font:600 16px/1 var(--ui);margin-top:7px}
+.tt{display:flex;flex-direction:column;min-width:0}
+.tt span{font:700 clamp(36px,10.5vw,58px)/1.02 Inter,"Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:-.035em;overflow-wrap:break-word}
+.tt .t2:empty{display:none}
+.cap{display:none}
+.ico{display:grid;place-items:center;margin-top:4px}
+.tabglyph{width:42px;height:42px}
+.tabobj{width:54px;height:54px;object-fit:contain}
+.tabbody{display:grid;grid-template-rows:0fr;transition:grid-template-rows .32s ease;padding:0 20px 0 72px}
+.tbin{overflow:hidden;min-height:0}
+.tab.open .tabbody{grid-template-rows:1fr;padding-bottom:18px}
+.sum{margin:0 0 14px;font:400 15px/1.45 var(--ui);max-width:36em}
+.tabfoot{display:flex;align-items:center;gap:16px;flex-wrap:wrap;min-height:0}
+.tabfoot .go{display:inline-flex;align-items:center;gap:10px;font:700 22px/1 Inter,Helvetica,sans-serif;color:inherit;text-decoration:none;letter-spacing:-.02em}
+.tabfoot .go .arr{width:34px;height:34px;border-radius:50%;background:#0d0d0d;color:#fff;display:grid;place-items:center;font-size:18px}
+.tabfoot .link{color:inherit}
+.tabfoot .date{margin-left:auto;font:600 12px var(--ui);opacity:.8}
+.tab .cap b{display:block;font:600 12px/1.25 Inter,sans-serif}.tab .cap i{display:block;font:400 12px/1.3 Inter,sans-serif;opacity:.7;margin-top:10px;font-style:normal}
+@media (min-width:600px){
+  .tabhead{grid-template-columns:44px 1fr 190px 60px;height:100px}
+  .cap{display:block;border-left:1px solid rgba(0,0,0,.18);padding:6px 0 0 14px;align-self:stretch}
+  .tabbody{padding-left:76px}
+}
+/* Typewriter: paper colours, typed capitals */
+html[data-look=type] .sheet{--c1:#F9C900;--c2:#D9CFC2;--c3:#F7B5D2;--c4:#9DB8E3;--c5:#9FCB9C}
+html[data-look=type] .tt span,html[data-look=type] .tabfoot .go{font-family:"Courier Prime",monospace;font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:clamp(28px,8vw,44px)}
+html[data-look=type] .tabfoot .go{font-size:18px}
+html[data-look=type] .tab .cap b,html[data-look=type] .tab .cap i,html[data-look=type] .sum{font-family:"Courier Prime",monospace}
+/* Pervette: hot pink, black, white, pink */
+html[data-look=pervette] .sheet{--c1:#FF3E9E;--c2:#0d0d0d;--c3:#FFFFFF;--c4:#F8BFD7;--c5:#0d0d0d}
+html[data-look=pervette] .tab{border-top:1.5px solid #0d0d0d}
+html[data-look=pervette] .tab:nth-child(5n+2),html[data-look=pervette] .tab:nth-child(5n){color:#fff}
+html[data-look=pervette] .tab:nth-child(5n+2) .tt span,html[data-look=pervette] .tab:nth-child(5n) .tt span{color:var(--hot)}
+html[data-look=pervette] .tab:nth-child(5n+2) .tabobj,html[data-look=pervette] .tab:nth-child(5n) .tabobj{filter:invert(1)}
+html[data-look=pervette] .tab:nth-child(5n+2) .go .arr,html[data-look=pervette] .tab:nth-child(5n) .go .arr{background:var(--hot);color:#0d0d0d}
+html[data-look=pervette] .tt span{font:italic 400 clamp(40px,12vw,64px)/1 var(--display);letter-spacing:-.02em}
+html[data-look=pervette] .tabfoot .go{font:600 22px/1 var(--ui);text-transform:uppercase}
+html[data-look=pervette] .num{background:#0d0d0d;color:var(--hot);font-family:var(--ui)}
+html[data-look=pervette] .tab .cap b{font:600 13px/1.2 var(--ui);text-transform:uppercase}
+html[data-look=pervette] .sum{font:italic 400 16px/1.45 var(--read)}
+html[data-look=pervette] .sheethead{background:#0d0d0d;color:var(--bg);margin:0 -20px;padding:2px 20px 22px;font:italic 400 clamp(52px,16vw,110px)/1 var(--display)}
+html[data-look=pervette] .sheethead span{color:#fff;font:500 14px var(--ui);text-transform:uppercase}
+html[data-look=pervette] .sheet{margin-top:0}
+html[data-look=pervette] .tab:nth-child(5n+2) .num,html[data-look=pervette] .tab:nth-child(5n) .num{background:var(--hot);color:#0d0d0d}
 </style>
 </head>
 <body>
@@ -463,9 +516,9 @@ html[data-look=pervette] .fix::before{width:12px;height:22px;background-image:ur
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio" preload="none" playsinline></audio>
 <script src="supabase.js"></script>
-<script src="glyphs.js?v=1797667524"></script>
-<script src="mock.js?v=1797667524"></script>
-<script src="ambient.js?v=1797667524"></script>
-<script src="app.js?v=1797667524"></script>
+<script src="glyphs.js?v=1797667658"></script>
+<script src="mock.js?v=1797667658"></script>
+<script src="ambient.js?v=1797667658"></script>
+<script src="app.js?v=1797667658"></script>
 </body>
 </html>

@@ -508,13 +508,34 @@ async function printView(id) {
 }
 
 // The archive: every finished story you can open, yours and the ones shared with an audience.
+// Laid out as a stack of coloured tabs (like index sheets): each shows its number and title; tap to open it.
+const PV_OBJ = ['typewriter', 'cassette', 'telephone', 'lips', 'chain', 'pen', 'handset'];
 async function archiveView() {
   setCrumb('#/', '← Story Spiral');
   const list = await api.finished();
   const mineCircles = new Set((await api.myCircles()).map(c => c.id));
-  view.innerHTML = `<h2>The archive</h2><p class="sub">Finished stories. Listen to them, read them, keep them.</p>
-    ${list.length ? list.map(st => { const own = mineCircles.has(st.circle_id); return `<a class="item" href="${own ? '#/s/' : '#/listen/'}${st.id}"><span class="t">${esc(st.title)}</span><span class="state ended">${own ? (st.listen_public ? 'Yours · shared' : 'Yours') : 'Shared'}</span><span class="m">${MODES[st.mode]} · ${st.turn_count} ${st.turn_count === 1 ? 'passage' : 'passages'} · ${new Date(st.updated_at || st.created_at).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'})}</span></a>`; }).join('')
-      : '<p class="empty">No finished stories yet. When a story ends, it comes to rest here.</p>'}`;
+  if (!list.length) { view.innerHTML = `<h2>The archive</h2><p class="empty">No finished stories yet. When a story ends, it comes to rest here.</p>`; return; }
+  const day = st => new Date(st.updated_at || st.created_at).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
+  const icon = (st, i) => LOOK === 'pervette' ? `<img class="tabobj" src="pv/${PV_OBJ[i % PV_OBJ.length]}.png" alt="">` : glyphSVG((st.threads || [])[0]?.glyph || ['spiral', 'feather', 'wave', 'candle', 'shell', 'book', 'portal'][i % 7], '#0d0d0d', 'tabglyph');
+  view.innerHTML = `<h2 class="sheethead">The archive <span>${list.length} ${list.length === 1 ? 'story' : 'stories'}</span></h2>
+    <div class="sheet">${list.map((st, i) => { const own = mineCircles.has(st.circle_id); const words = (st.title || '').trim().split(/\s+/); return `
+      <section class="tab${i === 0 ? ' open' : ''}" data-i="${i}" style="--k:${i}">
+        <button class="tabhead" aria-expanded="${i === 0}" aria-controls="tb${i}">
+          <span class="num">${i + 1}</span>
+          <span class="tt"><span class="t1">${esc(words.slice(0, Math.ceil(words.length / 2)).join(' '))}</span><span class="t2">${esc(words.slice(Math.ceil(words.length / 2)).join(' '))}</span></span>
+          <span class="cap"><b>${MODES[st.mode]}</b><b>${st.turn_count} ${st.turn_count === 1 ? 'passage' : 'passages'}</b><i>${own ? (st.listen_public ? 'Yours · shared' : 'Yours') : 'Shared with you'}</i></span>
+          <span class="ico">${icon(st, i)}</span>
+        </button>
+        <div class="tabbody" id="tb${i}"><div class="tbin">
+          ${st.summary ? `<p class="sum">${esc(st.summary)}</p>` : ''}
+          <div class="tabfoot"><a class="go" href="${own ? '#/s/' : '#/listen/'}${st.id}"><span class="arr">→</span>Listen</a><a class="link small" href="#/s/${st.id}/print">Save as PDF</a><span class="date">${esc(day(st))}</span></div>
+        </div></div>
+      </section>`; }).join('')}</div>`;
+  view.querySelectorAll('.tabhead').forEach(b => b.onclick = () => {
+    const tab = b.closest('.tab'), was = tab.classList.contains('open');
+    view.querySelectorAll('.tab.open').forEach(t => { t.classList.remove('open'); t.querySelector('.tabhead').setAttribute('aria-expanded', 'false'); });
+    if (!was) { tab.classList.add('open'); b.setAttribute('aria-expanded', 'true'); }
+  });
 }
 
 function notifyTurn(st) {
