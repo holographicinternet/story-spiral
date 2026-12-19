@@ -50,7 +50,7 @@ window.mockApi = () => {
     },
     async startStory(o) {
       const db = load(); const me = db.players.find(p => p.circle_id === o.circle && p.user_id === uid); if (!me) throw new Error('Not in this circle');
-      const st = {id: id(), circle_id: o.circle, title: o.title, prompt: o.prompt || null, mode: o.mode, window_minutes: o.window, min_sec: 30, max_sec: 180, max_turns: o.maxTurns || null, status: 'open', turn_seat: me.seat, turn_started_at: nowIso(), turn_count: 0, created_by: uid, created_at: nowIso(), updated_at: nowIso()};
+      const st = {id: id(), circle_id: o.circle, title: o.title, prompt: o.prompt || null, mode: o.mode, window_minutes: o.window, min_sec: 30, max_sec: 90, max_turns: o.maxTurns || null, status: 'open', turn_seat: me.seat, turn_started_at: nowIso(), turn_count: 0, created_by: uid, created_at: nowIso(), updated_at: nowIso()};
       db.stories.push(st); save(db); return st;
     },
     async submit(sid, path, duration, transcript, segments) {

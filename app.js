@@ -1,5 +1,5 @@
 /* Story Spiral (working title) — a story passed around a circle.
-   Each person records 30 s – 3 min, then it passes to the next seat.
+   Each person records 30 s – 1 min 30, then it passes to the next seat.
    Back end: Supabase (tables, turn rules, audio, live updates) + a transcribe function.
    Add ?mock to the address to play against a stand-in back end in this browser.            */
 {
@@ -85,7 +85,7 @@ function supabaseApi() {
     sections: async s => ok(await sb.from('sections').select('*').eq('story_id', s).order('n')),
     createCircle: async (name, player) => ok(await sb.rpc('create_circle', {p_name: name, p_player: player})),
     joinCircle: async (code, player) => ok(await sb.rpc('join_circle', {p_code: code, p_player: player})),
-    startStory: async o => ok(await sb.rpc('start_story', {p_circle: o.circle, p_title: o.title, p_prompt: o.prompt, p_mode: o.mode, p_window_minutes: o.window, p_min_sec: 30, p_max_sec: 180, p_max_turns: o.maxTurns || null})),
+    startStory: async o => ok(await sb.rpc('start_story', {p_circle: o.circle, p_title: o.title, p_prompt: o.prompt, p_mode: o.mode, p_window_minutes: o.window, p_min_sec: 30, p_max_sec: 90, p_max_turns: o.maxTurns || null})),
     submit: async (story, path, duration, transcript, segments) => ok(await sb.rpc('submit_section', {p_story: story, p_audio_path: path, p_duration: duration, p_transcript: transcript, p_segments: segments || null})),
     tick: async story => ok(await sb.rpc('tick_story', {p_story: story})),
     endStory: async story => ok(await sb.rpc('end_story', {p_story: story})),
@@ -329,7 +329,7 @@ function newStoryView(circleId) {
         <div class="field"><label for="wn">Time for each turn</label><select class="pick" id="wn">${WINDOWS.map(([v, l]) => `<option value="${v}"${v === 10 ? ' selected' : ''}>${l}</option>`).join('')}</select><small>If it runs out, the turn passes to the next person.</small></div>
         <div class="field"><label for="mt">Length</label><select class="pick" id="mt"><option value="">Keep going round</option>${[3, 5, 8, 10, 12, 20].map(n => `<option value="${n}">${n} turns</option>`).join('')}</select></div>
       </div>
-      <p class="note">Each recording is 30 seconds to 3 minutes. You begin the story.</p>
+      <p class="note">Each recording is 30 seconds to a minute and a half. You begin the story.</p>
       <p class="err" id="er"></p><button class="btn me-col">Start the story</button>
     </form>`;
   $('md').onchange = () => $('mdh').textContent = HELP[$('md').value];
