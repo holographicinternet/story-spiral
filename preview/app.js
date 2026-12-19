@@ -54,7 +54,7 @@ const narrating = new Set();
 function narrate(storyId, force) { const k = storyId + (force ? '!' : ''); if (narrating.has(k) || !api.narrate) return; narrating.add(k); api.narrate(storyId, force).then(r => { if (!r?.skipped) document.dispatchEvent(new CustomEvent('narrated', {detail: storyId})); }).catch(() => {}).finally(() => setTimeout(() => narrating.delete(k), 4000)); }
 const MODES = {corpse: 'Surprise reveal', collective: 'Collective'};
 const LOOKS = ['swiss', 'type'];
-let LOOK = (() => { const q = new URLSearchParams(location.search).get('look'); let l = q; if (!l) { try { l = localStorage.getItem('ss-look'); } catch (e) {} } if (!LOOKS.includes(l)) l = 'type';   // Typewriter is the default look if (q) { try { localStorage.setItem('ss-look', l); } catch (e) {} } return l; })();
+let LOOK = (() => { const q = new URLSearchParams(location.search).get('look'); let l = q; if (!l) { try { l = localStorage.getItem('ss-look'); } catch (e) {} } if (!LOOKS.includes(l)) l = 'type'; /* Typewriter is the default look */ if (q) { try { localStorage.setItem('ss-look', l); } catch (e) {} } return l; })();
 document.documentElement.dataset.look = LOOK;
 const WINDOWS = [[5, '5 min'], [10, '10 min'], [60, '1 hour'], [720, '12 hours'], [1440, '24 hours'], [0, 'No time limit']];
 
