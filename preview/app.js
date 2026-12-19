@@ -308,7 +308,7 @@ function sectionText(s, marks) {
   const toks = tokens(s.transcript || ''); marks = marks || [];
   return toks.map((tk, i) => {
     const mk = marks[i];
-    if (mk && !mk.again) return `<span class="w hl${mk.band === '#62A8E5' ? ' k-place' : ''}" data-i="${i}" style="background:${pale(mk.band)}">${mk.lead !== false ? glyphSVG(mk.g, gcol(mk.g)) : ''}${esc(tk.raw)}</span>`;
+    if (mk && !mk.again) return `<span class="w hl k-${({'#FF48B0': 'character', '#62A8E5': 'place', '#65E849': 'object', '#FFE800': 'theme'})[mk.band] || 'theme'}" data-i="${i}" style="background:${pale(mk.band)}">${mk.lead !== false ? glyphSVG(mk.g, gcol(mk.g)) : ''}${esc(tk.raw)}</span>`;
     if (mk) return `<span class="w again" data-i="${i}" style="text-decoration-color:${mk.band}">${esc(tk.raw)}</span>`;
     return `<span class="w" data-i="${i}">${esc(tk.raw)}</span>`;
   }).join(' ');
@@ -770,7 +770,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   const meas = document.createElement('canvas').getContext('2d');
   const TYPE = LOOK === 'type', PV = LOOK === 'pervette';   // Pervette: black on pink, hot-pink and black bands, a bookish serif
   const HOT = '#FF3E9E', PLACE = '#62A8E5';
-  const pvBand = b => !b ? null : b === PLACE ? '#0d0d0d' : HOT;
+  const pvBand = b => !b ? null : b === PLACE ? '#0d0d0d' : (b === '#65E849' || b === '#FFE800') ? '#FFFFFF' : HOT;   // places black, objects and themes white, characters hot pink
   const font = px => PV ? `400 ${px * 1.12}px Newsreader, Georgia, serif` : TYPE ? `400 ${px}px "Courier Prime", "Courier New", monospace` : `400 ${px}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the spiral sets its words in a sans (or the typewriter face)
   const serif = px => PV ? `italic 400 ${px * .98}px "Playfair Display", Georgia, serif` : TYPE ? `400 ${px * .8}px "Courier Prime", "Courier New", monospace` : `400 ${px * .74}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the centre word in the spiral's own face
   let items = [], xc = 0, W = 0, H = 0, zf = 1, cur = -1, dpr = 1;

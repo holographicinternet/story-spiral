@@ -372,7 +372,7 @@ html[data-look=pervette] .voices .open{font-style:italic}
 html[data-look=pervette] .invite{border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink)}
 html[data-look=pervette] .invite code{font:italic 400 13px var(--read)}
 html[data-look=pervette] .item{background:#0d0d0d;color:var(--bg);padding:16px 18px;margin:0 0 10px}
-html[data-look=pervette] .item .t{font:400 27px/1.05 var(--display);overflow-wrap:anywhere;text-transform:uppercase;color:var(--bg)}
+html[data-look=pervette] .item .t{font:400 24px/1.1 var(--display);overflow-wrap:break-word;hyphens:manual;text-transform:uppercase;color:var(--bg)}
 html[data-look=pervette] .item .m{font:italic 400 15px var(--read);color:var(--bg)}
 html[data-look=pervette] .item .state{font:500 17px var(--ui);white-space:nowrap;align-self:center;text-transform:uppercase;color:var(--hot);border-left:1.5px solid var(--bg);padding-left:14px}
 html[data-look=pervette] .item .state.mine{text-decoration:underline;text-underline-offset:4px}
@@ -402,6 +402,7 @@ html[data-look=pervette] .txt,html[data-look=pervette] .prev .txt{font:400 clamp
 html[data-look=pervette] .w.hl{background:var(--hot)!important;padding:0 .12em}
 html[data-look=pervette] .w.hl svg{display:none}
 html[data-look=pervette] .w.hl.k-place{background:#0d0d0d!important;color:var(--hot)}
+html[data-look=pervette] .w.hl.k-object,html[data-look=pervette] .w.hl.k-theme{background:#fff!important;color:#0d0d0d}
 html[data-look=pervette] .w.again{text-decoration-color:var(--ink)!important}
 html[data-look=pervette] .fix{font-size:14px}
 /* home: the invitation wound in black, with hot-pink voices */
@@ -415,6 +416,28 @@ html[data-look=pervette] .colophon .looks button[aria-pressed=true]{text-decorat
 html[data-look=pervette] .pdoc h1{font:italic 400 52px/1 var(--display)}
 html[data-look=pervette] .pdoc .pmeta,html[data-look=pervette] .pvoices,html[data-look=pervette] .ppass .who{font-family:var(--ui);text-transform:uppercase;letter-spacing:.03em;color:var(--ink)!important}
 @media print{html[data-look=pervette] body{background:var(--bg)!important}}
+/* Pervette's third colour: white, to balance the pink and black */
+html[data-look=pervette] .crumb,html[data-look=pervette] .me{color:#fff}
+html[data-look=pervette] header.top .wrap{border-bottom-color:#fff}
+html[data-look=pervette] header.top .mark img{filter:brightness(0) invert(1)}
+html[data-look=pervette] .crumb{border-left-color:#fff}
+html[data-look=pervette] .item .t{color:#fff}
+html[data-look=pervette] .item .m{color:#fff;opacity:.85}
+html[data-look=pervette] .item .state{border-left-color:#fff}
+html[data-look=pervette] .sec .who .m{color:#fff}
+html[data-look=pervette] .sofar{background:#fff;border-top:0;padding:16px 18px;margin:4px 0 26px}
+html[data-look=pervette] .sofar p{border-left-color:#0d0d0d}
+html[data-look=pervette] .invite{background:#fff;border:0;padding:16px 18px}
+html[data-look=pervette] .keep{background:#fff;border-top:0;padding:18px 18px 22px}
+html[data-look=pervette] .strip .clock{color:#0d0d0d}
+html[data-look=pervette] .voices .disc{background:#fff!important;box-shadow:inset 0 0 0 2px #0d0d0d}
+html[data-look=pervette] .voices .open .disc{background:transparent!important}
+html[data-look=pervette] .hero svg circle:nth-of-type(even){fill:#fff}
+html[data-look=pervette] .ppass .who{color:#0d0d0d!important}
+html[data-look=pervette] .item{grid-template-columns:1fr!important}
+html[data-look=pervette] .item > *{grid-column:1!important;justify-self:start!important;text-align:left}
+html[data-look=pervette] .item .state{border-left:0;padding-left:0;justify-self:start;grid-row:3}
+html[data-look=pervette] .item .m{grid-row:2}
 </style>
 </head>
 <body>
@@ -427,9 +450,9 @@ html[data-look=pervette] .pdoc .pmeta,html[data-look=pervette] .pvoices,html[dat
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio" preload="none" playsinline></audio>
 <script src="supabase.js"></script>
-<script src="glyphs.js?v=1797666148"></script>
-<script src="mock.js?v=1797666148"></script>
-<script src="ambient.js?v=1797666148"></script>
-<script src="app.js?v=1797666148"></script>
+<script src="glyphs.js?v=1797666755"></script>
+<script src="mock.js?v=1797666755"></script>
+<script src="ambient.js?v=1797666755"></script>
+<script src="app.js?v=1797666755"></script>
 </body>
 </html>
