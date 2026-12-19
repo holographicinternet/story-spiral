@@ -22,7 +22,8 @@ window.mockApi = () => {
     if (!me) return false;
     if (st.mode === 'collective' || st.status === 'ended' || sec.user_id === uid || sec.kind === 'wind') return true;
     const lastVoice = Math.max(...db.sections.filter(x => x.story_id === st.id && x.kind === 'voice').map(x => x.n));
-    return sec.n === lastVoice && (me.seat === st.turn_seat || opened(st));
+    const grace = me.seat === st.skipped_seat && st.skipped_at && Date.now() < new Date(st.skipped_at).getTime() + 600000;
+    return sec.n === lastVoice && (me.seat === st.turn_seat || grace);
   };
   const nowIso = () => new Date().toISOString();
   return {
@@ -52,20 +53,21 @@ window.mockApi = () => {
       const db = load(); const st = db.stories.find(x => x.id === sid); if (!st) throw new Error('Story not found');
       if (st.status !== 'open') throw new Error('This story has ended');
       const me = db.players.find(p => p.circle_id === st.circle_id && p.user_id === uid); if (!me) throw new Error('Not in this circle');
-      if (me.seat !== st.turn_seat && !opened(st)) throw new Error('Not your turn yet');
+      const late = me.seat === st.skipped_seat && st.skipped_at && Date.now() < new Date(st.skipped_at).getTime() + 600000;
+      if (me.seat !== st.turn_seat && !late) throw new Error('Your turn has passed to the next person');
+      if (!path && !/[?&]mock\b/.test(location.search)) throw new Error('Each part needs a recording');
       if (!path && !(transcript || '').trim()) throw new Error('Nothing to pass on');
-      const sec = {id: id(), story_id: sid, n: st.turn_count + 1, user_id: uid, name: me.name, seat: me.seat, kind: 'voice', caught: me.seat !== st.turn_seat, audio_path: path, duration, transcript: (transcript || '').trim() || null, segments, created_at: nowIso()};
+      const sec = {id: id(), story_id: sid, n: st.turn_count + 1, user_id: uid, name: me.name, seat: me.seat, kind: 'voice', caught: false, audio_path: path, duration, transcript: (transcript || '').trim() || null, segments, created_at: nowIso()};
       db.sections.push(sec);
-      Object.assign(st, {turn_seat: nextSeat(db, st.circle_id, me.seat), turn_started_at: nowIso(), turn_count: st.turn_count + 1, updated_at: nowIso(), status: st.max_turns && st.turn_count + 1 >= st.max_turns ? 'ended' : 'open'});
+      Object.assign(st, {skipped_seat: null, skipped_at: null, turn_seat: nextSeat(db, st.circle_id, me.seat), turn_started_at: nowIso(), turn_count: st.turn_count + 1, updated_at: nowIso(), status: st.max_turns && st.turn_count + 1 >= st.max_turns ? 'ended' : 'open'});
       save(db); return sec;
     },
     async tick(sid) {
       const db = load(); const st = db.stories.find(x => x.id === sid); if (!st || st.status !== 'open') return;
       { const last = db.sections.filter(x => x.story_id === sid).sort((a, b) => b.n - a.n)[0]; if (st.turn_count > 0 && last && last.seat === st.turn_seat) return; }
-      if (Date.now() > new Date(st.turn_started_at).getTime() + st.window_minutes * 120000) {
-        const holder = db.players.find(p => p.circle_id === st.circle_id && p.seat === st.turn_seat);
-        db.sections.push({id: id(), story_id: sid, n: st.turn_count + 1, seat: st.turn_seat, kind: 'wind', name: holder?.name, created_at: nowIso()});
-        Object.assign(st, {turn_seat: nextSeat(db, st.circle_id, st.turn_seat), turn_started_at: nowIso(), turn_count: st.turn_count + 1, updated_at: nowIso()});
+      if (db.players.filter(p => p.circle_id === st.circle_id).length < 2) return;
+      if (Date.now() > new Date(st.turn_started_at).getTime() + st.window_minutes * 60000) {   // time's up: it passes to the next person
+        Object.assign(st, {skipped_seat: st.turn_seat, skipped_at: nowIso(), turn_seat: nextSeat(db, st.circle_id, st.turn_seat), turn_started_at: nowIso(), updated_at: nowIso()});
         save(db);
       }
     },

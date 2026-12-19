@@ -120,8 +120,8 @@ function turnState(st, players) {
   const now = Date.now(), d = deadline(st);
   if (st.status === 'ended') return {kind: 'ended', holder, me};
   if (st.turn_count > 0 && players.length < 2) return {kind: 'alone', holder, me};   // nobody to pass to yet: it waits for the next person to join
-  if (me && holder && me.seat === holder.seat) return {kind: 'mine', holder, me, left: d - now, wind: d + st.window_minutes * 60000 - now};
-  if (now > d) return {kind: 'open', holder, me, wind: d + st.window_minutes * 60000 - now};
+  if (me && holder && me.seat === holder.seat) return {kind: 'mine', holder, me, left: d - now};
+  if (now > d) return {kind: 'passing', holder, me};   // time's up: it moves to the next person on the next tick
   return {kind: 'waiting', holder, me, left: d - now};
 }
 const clock = ms => { ms = Math.max(0, ms); const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}:${String(s % 60).padStart(2, '0')}`; };
@@ -129,10 +129,9 @@ function turnLine(ts) {
   if (ts.kind === 'ended') return 'Complete';
   if (ts.kind === 'alone') return 'Waiting for someone to join';
   if (ts.kind === 'mine') return `Your turn · ${clock(ts.left)} left`;
-  if (ts.kind === 'open') return `Open to the circle · catch it`;
+  if (ts.kind === 'passing') return `Time’s up · passing on`;
   return `${ts.holder ? ts.holder.name : 'Someone'}'s turn · ${clock(ts.left)}`;
 }
-const pillClass = k => k === 'mine' ? 'pill turn' : k === 'open' ? 'pill open' : 'pill';
 
 /* ---------------- router ---------------- */
 let cleanup = [];
@@ -195,10 +194,10 @@ async function homeView() {
   }
   const people = Object.fromEntries(await Promise.all(circles.map(async c => [c.id, await api.players(c.id)])));
   const states = stories.filter(st => people[st.circle_id]).map(st => ({st, ts: turnState(st, people[st.circle_id])}));
-  const waiting = states.filter(({ts}) => ts.kind === 'mine' || (ts.kind === 'open' && ts.me));
+  const waiting = states.filter(({ts}) => ts.kind === 'mine');
   const nameOf = id => (circles.find(c => c.id === id) || {}).name || '';
   view.innerHTML = `${waiting.length ? `<h2>Waiting for you</h2>
-      ${waiting.map(({st, ts}) => `<a class="item" href="#/s/${st.id}/turn"><span class="t">${esc(st.title)}</span><span class="state mine"><i class="disc" style="background:${ts.me?.color || 'var(--ink)'}"></i>${ts.kind === 'mine' ? 'Your turn · ' + clock(ts.left) : 'Open · catch it'}</span><span class="m">${esc(nameOf(st.circle_id))}</span></a>`).join('')}` : ''}
+      ${waiting.map(({st, ts}) => `<a class="item" href="#/s/${st.id}/turn"><span class="t">${esc(st.title)}</span><span class="state mine"><i class="disc" style="background:${ts.me?.color || 'var(--ink)'}"></i>${'Your turn · ' + clock(ts.left)}</span><span class="m">${esc(nameOf(st.circle_id))}</span></a>`).join('')}` : ''}
     <h2 style="margin-top:${waiting.length ? 30 : 14}px">Your circles</h2>
     ${circles.map(c => {
       const ss = states.filter(x => x.st.circle_id === c.id);
@@ -282,7 +281,7 @@ function newStoryView(circleId) {
       <div class="field"><label for="tt">Title</label><input class="in" id="tt" required maxlength="120" placeholder="The river that appeared"></div>
       <div class="picks">
         <div class="field"><label for="md">How it’s played</label><select class="pick" id="md"><option value="collective">Collective</option><option value="corpse">Surprise reveal</option></select><small id="mdh">${HELP.collective}</small></div>
-        <div class="field"><label for="wn">Time for each turn</label><select class="pick" id="wn">${WINDOWS.map(([v, l]) => `<option value="${v}"${v === 10 ? ' selected' : ''}>${l}</option>`).join('')}</select><small>If it runs out, anyone can catch the story; after twice as long, the wind carries it on.</small></div>
+        <div class="field"><label for="wn">Time for each turn</label><select class="pick" id="wn">${WINDOWS.map(([v, l]) => `<option value="${v}"${v === 10 ? ' selected' : ''}>${l}</option>`).join('')}</select><small>If it runs out, the turn passes to the next person.</small></div>
         <div class="field"><label for="mt">Length</label><select class="pick" id="mt"><option value="">Keep going round</option>${[3, 5, 8, 10, 12, 20].map(n => `<option value="${n}">${n} turns</option>`).join('')}</select></div>
       </div>
       <p class="note">Each recording is 30 seconds to 3 minutes. You begin the story.</p>
@@ -334,7 +333,7 @@ async function storyView(id) {
       const s = secs.find(x => x.n === n);
       if (!s) { rows.push(`<div class="sec hidden"><div class="who"><i class="disc ring"></i><span class="m">Section ${n}</span></div><div class="txt">Hidden until the story is complete.</div></div>`); continue; }
       const c = colorOf(s);
-      if (s.kind === 'wind') { rows.push(`<div class="sec wind"><div class="who"><i class="disc" style="background:${c}"></i>${esc(s.name || '')} <span class="m">· the turn went untaken</span></div><div class="txt">The wind passed through.</div></div>`); continue; }
+      if (s.kind === 'wind') { rows.push(`<div class="sec wind"><div class="who"><i class="disc" style="background:${c}"></i>${esc(s.name || '')} <span class="m">· turn passed</span></div></div>`); continue; }
       rows.push(`<div class="sec" data-id="${s.id}" style="--vc:${inkOf(c)}"><div class="who">${s.audio_path ? `<button class="pbtn" data-play="${s.id}" style="background:${c};color:${onOf(c)}" aria-label="Listen to ${esc(s.name || 'this part')}">${playIcon(onOf(c))}</button>` : `<i class="disc lg" style="background:${c}"></i>`}<span class="nm">${esc(s.name || '')}</span><span class="m">${s.duration ? fmt(s.duration) : 'written'}${s.caught ? ' · caught it' : ''}</span></div>
         <p class="txt" style="color:${inkOf(c)}">${s.transcript ? sectionText(s, marks.get(s.id)) : '<span style="color:var(--mute);font-style:italic">(voice only)</span>'}</p>
         ${s.user_id === api.uid() ? `<button class="link small fix" data-edit="${s.id}">Fix my words</button>` : ''}</div>`);
@@ -362,15 +361,15 @@ async function storyView(id) {
     // Rebuild only when the state changes; otherwise just tick the clock, so taps are never lost mid-update.
     const key = ts.kind + ':' + (ts.holder?.seat ?? '') + ':' + st.turn_count + ':' + st.status;
     const clk = b.querySelector('.clock');
-    const clockText = () => ts.kind === 'mine' ? `${clock(ts.left)} remaining${ts.left < 0 ? ' · the circle can catch it now' : ''}` : ts.kind === 'open' ? `The wind carries it on in ${clock(ts.wind)}` : `${clock(ts.left)} remaining`;
-    if (key === bannerKey && clk) { if (['mine', 'open', 'waiting'].includes(ts.kind)) clk.textContent = clockText(); return; }
+    const clockText = () => ts.kind === 'mine' ? (ts.left < 0 ? 'Time’s up · it passes on' : `${clock(ts.left)} remaining`) : ts.kind === 'passing' ? 'Time’s up · passing to the next voice' : `${clock(ts.left)} remaining`;
+    if (key === bannerKey && clk) { if (['mine', 'passing', 'waiting'].includes(ts.kind)) clk.textContent = clockText(); return; }
     bannerKey = key;
     const disc = c => `<i class="disc lg" style="background:${c}"></i>`;
     let html;
     if (ts.kind === 'ended') html = `${disc('var(--ink)')}<b>The story is complete.</b><span class="clock">Every voice is revealed.</span>`;
     else if (ts.kind === 'alone') html = `<i class="disc lg ring"></i><b>Waiting for the next voice.</b><span class="clock">It passes to whoever joins the circle next.</span><span class="act"><button class="btn me-col" id="inviteBtn">Invite someone</button></span>`;
     else if (ts.kind === 'mine') html = `${disc(ts.me.color)}<b>It’s come round to you.</b><span class="clock">${clockText()}</span><span class="act"><button class="btn me-col" id="goTurn">Take your turn</button></span>`;
-    else if (ts.kind === 'open') html = `${disc(ts.holder?.color || 'var(--ink)')}<b>${esc(ts.holder?.name || 'Someone')} hasn’t taken it.</b><span class="clock">${clockText()}</span>${ts.me ? '<span class="act"><button class="btn me-col" id="goTurn">Catch the story</button></span>' : ''}`;
+    else if (ts.kind === 'passing') { html = `${disc(ts.holder?.color || 'var(--ink)')}<b>${esc(ts.holder?.name || 'Someone')}’s time ran out.</b><span class="clock">${clockText()}</span>`; api.tick(id).catch(() => {}); }
     else html = `${disc(ts.holder?.color || 'var(--ink)')}<b>With ${esc(ts.holder?.name || 'someone')}</b><span class="clock">${clockText()}</span><span class="act"><button class="link" id="nudge">Nudge ${esc(ts.holder?.name || '')}</button></span>`;
     b.innerHTML = html;
     if ($('goTurn')) $('goTurn').onclick = () => go('#/s/' + id + '/turn');
@@ -436,7 +435,8 @@ async function turnView(id) {
   const st = await api.story(id); if (!st) return go('#/');
   const [players, secs] = await Promise.all([api.players(st.circle_id), api.sections(id)]);
   const ts = turnState(st, players);
-  if (!(ts.kind === 'mine' || (ts.kind === 'open' && ts.me))) { toast('It isn’t your turn right now.'); return go('#/s/' + id); }
+  const graceMine = ts.me && st.skipped_seat === ts.me.seat && st.skipped_at && Date.now() < new Date(st.skipped_at).getTime() + 600000;
+  if (!(ts.kind === 'mine' || graceMine)) { toast('It isn’t your turn right now.'); return go('#/s/' + id); }
   const prev = [...secs].reverse().find(s => s.kind === 'voice');
   const minS = st.min_sec, maxS = st.max_sec;
   const canRec = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
@@ -447,7 +447,7 @@ async function turnView(id) {
   const whole = st.mode === 'collective';
   const before = prev ? (whole ? st.summary_prev : null) : null;
   view.innerHTML = `<h2>${esc(st.title)}</h2>
-    ${ts.kind === 'open' ? `<p class="sub">You’re catching it from ${esc(ts.holder?.name || 'someone')}.</p>` : ''}
+    ${graceMine && ts.kind !== 'mine' ? `<p class="sub">Your time ran out, but you can still pass your part on for a few minutes.</p>` : ''}
     ${before ? `<div class="sofar"><div class="k">Previously</div><p>${esc(before)}</p></div>` : ''}
     ${prev ? `<div class="prev"><div class="k">${prev.audio_path ? `<button class="pbtn" id="prevPlay" style="background:${pc};color:${onOf(pc)}" aria-label="Listen to ${esc(prev.name || 'the last voice')}">${PLAY}</button>` : `<i class="disc lg" style="background:${pc}"></i>`}Where ${esc(prev.name || 'the last voice')} left it</div><p class="txt" style="color:${inkOf(pc)}">${prev.transcript ? sectionText(prev, storyMarks([prev], whole ? st.threads : null).get(prev.id)) : '<i>(voice only)</i>'}</p>${!whole && prev.gist ? `<p class="gist">${esc(prev.gist)}</p>` : ''}</div>`
       : st.prompt ? `<div class="prev"><div class="k">Where it begins</div><div class="prompt" style="margin:0">${esc(st.prompt)}</div></div>` : `<div class="prev"><div class="k">You begin the story.</div><div class="prompt" style="margin:0">Start from the middle, if that’s where it finds you.</div></div>`}
@@ -490,7 +490,7 @@ async function turnView(id) {
   }
   async function start() {
     let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); } catch (e) { return idle('The microphone is off for this page. Allow it in your browser settings, or write your part.'); }
+    try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); } catch (e) { return idle('The microphone is off for this page. Allow it in your browser settings, or upload a voice memo.'); }
     type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
     rec = new MediaRecorder(stream, type ? {mimeType: type} : undefined); chunks = [];
     rec.ondataavailable = e => e.data.size && chunks.push(e.data);
@@ -648,7 +648,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       if (!s) { for (let k = 0; k < 3; k++) { items.push({kind: 'hidden', x: x + 6, w: 12}); x += 18; } x += 14; continue; }
       const col = colorOf(s);
       items.push({kind: 'start', s, col, ink: inkOf(col), x: x + 11, w: 22}); x += 30;
-      if (s.kind === 'wind') { const t = 'the wind passed through'; let w = 0; const ch = [...t].map(c => { const cw = meas.measureText(c).width; const r = [c, w + cw / 2]; w += cw; return r; }); items.push({kind: 'w', s, i: 0, t, ch, w, x: x + w / 2, col, ink: '#a3a3a3', mute: true}); x += w + 24; continue; }
+      if (s.kind === 'wind') { const t = 'turn passed'; let w = 0; const ch = [...t].map(c => { const cw = meas.measureText(c).width; const r = [c, w + cw / 2]; w += cw; return r; }); items.push({kind: 'w', s, i: 0, t, ch, w, x: x + w / 2, col, ink: '#a3a3a3', mute: true}); x += w + 24; continue; }
       const toks = tokens(s.transcript || (s.audio_path ? '(voice)' : ''));
       const marks = marksBy.get(s.id) || [];
       const times = wordTimes(s, toks);
