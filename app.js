@@ -516,7 +516,7 @@ async function archiveView() {
   const mineCircles = new Set((await api.myCircles()).map(c => c.id));
   if (!list.length) { view.innerHTML = `<h2>The archive</h2><p class="empty">No finished stories yet. When a story ends, it comes to rest here.</p>`; return; }
   const day = st => new Date(st.updated_at || st.created_at).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
-  const icon = (st, i) => LOOK === 'pervette' ? `<img class="tabobj" src="pv/${PV_OBJ[i % PV_OBJ.length]}.png" alt="">` : glyphSVG((st.threads || [])[0]?.glyph || ['spiral', 'feather', 'wave', 'candle', 'shell', 'book', 'portal'][i % 7], '#0d0d0d', 'tabglyph');
+  const icon = (st, i) => LOOK === 'pervette' ? '' : glyphSVG((st.threads || [])[0]?.glyph || ['spiral', 'feather', 'wave', 'candle', 'shell', 'book', 'portal'][i % 7], '#0d0d0d', 'tabglyph');
   view.innerHTML = `<h2 class="sheethead">The archive <span>${list.length} ${list.length === 1 ? 'story' : 'stories'}</span></h2>
     <div class="sheet">${list.map((st, i) => { const own = mineCircles.has(st.circle_id); const words = (st.title || '').trim().split(/\s+/); return `
       <section class="tab${i === 0 ? ' open' : ''}" data-i="${i}" style="--k:${i}">
@@ -790,10 +790,10 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   const colorOf = s => (players.find(p => p.seat === s.seat) || {}).color || '#999';
   const meas = document.createElement('canvas').getContext('2d');
   const TYPE = LOOK === 'type', PV = LOOK === 'pervette';   // Pervette: black on pink, hot-pink and black bands, a bookish serif
-  const HOT = '#FF3E9E', PLACE = '#62A8E5';
-  const pvBand = b => !b ? null : b === PLACE ? '#0d0d0d' : (b === '#65E849' || b === '#FFE800') ? '#F8BFD7' : HOT;   // on the white disc: places black, objects and themes pale pink, characters hot pink
-  const font = px => PV ? `400 ${px * 1.12}px Newsreader, Georgia, serif` : TYPE ? `400 ${px}px "Courier Prime", "Courier New", monospace` : `400 ${px}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the spiral sets its words in a sans (or the typewriter face)
-  const serif = px => PV ? `italic 400 ${px * .98}px "Playfair Display", Georgia, serif` : TYPE ? `400 ${px * .8}px "Courier Prime", "Courier New", monospace` : `400 ${px * .74}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the centre word in the spiral's own face
+  const HOT = '#C8156A', PV_INK = '#160F12';
+  const pvBand = b => b ? 'thread' : null;   // Pervette marks threads by colour alone (ink among the magenta), no fills
+  const font = px => PV ? `400 ${px * 1.08}px Newsreader, Georgia, serif` : TYPE ? `400 ${px}px "Courier Prime", "Courier New", monospace` : `400 ${px}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the spiral sets its words in a sans (or the typewriter face)
+  const serif = px => PV ? `italic 400 ${px * .9}px "Bodoni Moda", "Bodoni 72", Didot, Georgia, serif` : TYPE ? `400 ${px * .8}px "Courier Prime", "Courier New", monospace` : `400 ${px * .74}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the centre word in the spiral's own face
   let items = [], xc = 0, W = 0, H = 0, zf = 1, cur = -1, dpr = 1;
   marksBy = marksBy || storyMarks(secs, wholeOf(st));
   function build() {
@@ -803,7 +803,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       const s = secs.find(q => q.n === n);
       if (!s) { for (let k = 0; k < 3; k++) { items.push({kind: 'hidden', x: x + 6, w: 12}); x += 18; } x += 14; continue; }
       const col = colorOf(s);
-      items.push({kind: 'start', s, col: PV ? '#0d0d0d' : col, ink: PV ? '#0d0d0d' : inkOf(col), x: x + 11, w: 22}); x += 30;
+      items.push({kind: 'start', s, col: PV ? HOT : col, ink: PV ? HOT : inkOf(col), x: x + 11, w: 22}); x += 30;
       if (s.kind === 'wind') { const t = 'turn passed'; let w = 0; const ch = [...t].map(c => { const cw = meas.measureText(c).width; const r = [c, w + cw / 2]; w += cw; return r; }); items.push({kind: 'w', s, i: 0, t, ch, w, x: x + w / 2, col, ink: '#a3a3a3', mute: true}); x += w + 24; continue; }
       const toks = tokens(s.transcript || (s.audio_path ? '(voice)' : ''));
       const marks = marksBy.get(s.id) || [];
@@ -907,7 +907,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
     const ink = '#171717';
     const {fs, Rn, rh, Rl} = geo();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    if (PV) { ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(W / 2, H / 2, Rl, 0, 7); ctx.fill(); }   // Pervette: the spiral sits on a white disc
+    if (PV) { ctx.fillStyle = '#FBF3F5'; ctx.beginPath(); ctx.arc(W / 2, H / 2, Rl, 0, 7); ctx.fill(); }   // Pervette: the spiral sits on a white disc
     // soft edges: words fade into the clear centre and fade off past the outer ring; nothing is hard-cropped
     const alphaAt = rho => Math.max(0, Math.min(1, (rho - rh) / (rh * .4), (Rl - rho) / (fs * 1.4)));
     // a curve offset from the text path: baseline + k font sizes, sampled along x
@@ -935,7 +935,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
     if (ci && ci.kind === 'w' && ci.s && !ci.mute) {
       const qc = place(ci.x - xc), a = alphaAt(qc.rho);
       if (a > .01 && fs * qc.lam >= 4) {
-        ctx.globalAlpha = a; ctx.strokeStyle = PV ? '#0d0d0d' : '#FFB3D9'; ctx.lineWidth = fs * qc.lam * 1.32; ctx.beginPath(); let first = true;
+        ctx.globalAlpha = a; ctx.strokeStyle = PV ? PV_INK : '#FFB3D9'; ctx.lineWidth = fs * qc.lam * 1.32; ctx.beginPath(); let first = true;
         along(ci.x - ci.w / 2 - 4, ci.x + ci.w / 2 + 4, .36, (q, r) => { const X = W / 2 + r * Math.cos(q.a), Y = H / 2 + r * Math.sin(q.a); if (first) { ctx.moveTo(X, Y); first = false; } else ctx.lineTo(X, Y); });
         ctx.stroke();
       }
@@ -950,7 +950,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       if (it.kind === 'start') { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = a; const r = qc.rho + px * .36, z = Math.max(3, Math.min(10, px * .55)); ctx.fillStyle = it.col; ctx.beginPath(); ctx.arc(W / 2 + r * Math.cos(qc.a), H / 2 + r * Math.sin(qc.a), z, 0, 7); ctx.fill(); continue; }
       if (px < 4) { if (n % 2 === 0) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = a * .55; ctx.fillStyle = it.band || it.ink; ctx.beginPath(); ctx.arc(qc.x, qc.y, Math.max(.8, px * .3), 0, 7); ctx.fill(); } continue; }
       if (it.kind === 'g') { ctx.globalAlpha = a; setAt(qc, .36); const gw = it.w * .92; ctx.drawImage(glyphImg(it.g, gcol(it.g)), -gw / 2, -gw / 2, gw, gw); continue; }
-      ctx.fillStyle = PV ? ((n === cur || it.band === '#0d0d0d') ? HOT : it.band ? '#0d0d0d' : HOT) : (it.band || n === cur) ? ink : it.ink;
+      ctx.fillStyle = PV ? (n === cur ? '#F3C6D4' : it.band ? PV_INK : HOT) : (it.band || n === cur) ? ink : it.ink;
       const left = it.x - it.w / 2;
       for (const [c, off] of it.ch) { const q = place(left + off - xc), al = alphaAt(q.rho); if (al <= .01) continue; ctx.globalAlpha = al; setAt(q, 0); ctx.fillText(c, 0, 0); }
     }
@@ -966,15 +966,15 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       const word = it.mute ? '~' : it.t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') || it.t;
       let size = Math.min(rh * .72, 60); ctx.font = serif(size); const wd = ctx.measureText(word).width; if (wd > rh * 1.7) { size *= rh * 1.7 / wd; ctx.font = serif(size); }
       const base = H / 2 + size * .1;
-      ctx.fillStyle = PV ? '#0d0d0d' : it.ink; ctx.fillText(word, W / 2, base);   // Pervette: the centre word in black
+      ctx.fillStyle = PV ? PV_INK : it.ink; ctx.fillText(word, W / 2, base);   // Pervette: the centre word in ink
       // play is a small triangle, pause two bars: centred under the word, never a disc over the spiral's centre
-      const my = base + Math.max(13, size * .3), m = 6.5, col = it.s.audio_path ? (PV ? '#0d0d0d' : colorOf(it.s)) : '#cfcfcf';
+      const my = base + Math.max(13, size * .3), m = 6.5, col = it.s.audio_path ? (PV ? PV_INK : colorOf(it.s)) : '#cfcfcf';
       ctx.fillStyle = col; ctx.beginPath();
       if (playPending && performance.now() - playPending < 15000) { ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; const a0 = performance.now() / 160; ctx.arc(W / 2, my, m * .95, a0, a0 + Math.PI * 1.35); ctx.stroke(); ctx.beginPath(); }
       else if (pb._on) { ctx.rect(W / 2 - m * .85, my - m, m * .6, m * 2); ctx.rect(W / 2 + m * .25, my - m, m * .6, m * 2); }
       else { ctx.moveTo(W / 2 - m * .75, my - m); ctx.lineTo(W / 2 + m * 1.05, my); ctx.lineTo(W / 2 - m * .75, my + m); ctx.closePath(); }
       ctx.fill();
-      ctx.font = PV ? `500 ${Math.max(12, Math.min(14, rh * .13))}px Oswald, "Arial Narrow", sans-serif` : `400 ${Math.max(11, Math.min(12.5, rh * .12))}px Inter, Helvetica, sans-serif`; ctx.fillStyle = PV ? '#0d0d0d' : '#6b6b6b';
+      ctx.font = PV ? `500 ${Math.max(9.5, Math.min(10.5, rh * .1))}px Inter, Helvetica, sans-serif` : `400 ${Math.max(11, Math.min(12.5, rh * .12))}px Inter, Helvetica, sans-serif`; ctx.fillStyle = PV ? '#6b4b57' : '#6b6b6b';
       const t = timeAt(xc); ctx.fillText(`${it.s.name || ''}${t != null ? ' · ' + fmt(t) : ''}`, W / 2, my + m + 15);
     } else if (!items.length) {
       ctx.font = `italic ${Math.min(rh * .3, 28)}px "Instrument Serif", Georgia, serif`; ctx.fillStyle = '#6b6b6b';
