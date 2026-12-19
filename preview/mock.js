@@ -31,11 +31,13 @@ window.mockApi = () => {
     uid: () => uid,
     async myCircles() { const db = load(); return db.circles.filter(c => member(db, c.id)).reverse(); },
     async circle(cid) { const db = load(); return member(db, cid) ? db.circles.find(c => c.id === cid) : null; },
-    async players(cid) { const db = load(); return member(db, cid) ? db.players.filter(p => p.circle_id === cid).sort((a, b) => a.seat - b.seat) : []; },
+    async players(cid) { const db = load(); return member(db, cid) || db.stories.some(s => s.circle_id === cid && s.listen_public && s.status === 'ended') ? db.players.filter(p => p.circle_id === cid).sort((a, b) => a.seat - b.seat) : []; },
     async stories(cid) { const db = load(); return member(db, cid) ? db.stories.filter(s => s.circle_id === cid).reverse() : []; },
     async allMyStories() { const db = load(); return db.stories.filter(s => member(db, s.circle_id)); },
-    async story(sid) { const db = load(); const s = db.stories.find(x => x.id === sid); return s && member(db, s.circle_id) ? s : null; },
-    async sections(sid) { const db = load(); return db.sections.filter(x => x.story_id === sid && canSee(db, x)).sort((a, b) => a.n - b.n); },
+    async story(sid) { const db = load(); const s = db.stories.find(x => x.id === sid); return s && (member(db, s.circle_id) || (s.listen_public && s.status === 'ended')) ? s : null; },
+    async finished() { const db = load(); return db.stories.filter(s => s.status === 'ended' && (member(db, s.circle_id) || s.listen_public)).reverse(); },
+    async setPublic(sid, on) { const db = load(); const st = db.stories.find(x => x.id === sid); if (st.created_by !== uid || st.status !== 'ended') throw new Error('Only the person who started it can share a finished story'); st.listen_public = !!on; save(db); },
+    async sections(sid) { const db = load(); const st = db.stories.find(x => x.id === sid); const pub = st && st.listen_public && st.status === 'ended'; return db.sections.filter(x => x.story_id === sid && (pub || canSee(db, x))).sort((a, b) => a.n - b.n); },
     async createCircle(name, player) { const db = load(); const c = {id: id(), name, invite_code: Math.random().toString(16).slice(2, 12), created_by: uid, created_at: nowIso()}; db.circles.push(c); db.players.push({circle_id: c.id, user_id: uid, name: player, color: COLORS[0], seat: 0}); save(db); return c; },
     async joinCircle(code, player) {
       const db = load(); const c = db.circles.find(x => x.invite_code === code.toLowerCase()); if (!c) throw new Error('No circle with that invite');
@@ -66,6 +68,7 @@ window.mockApi = () => {
       const db = load(); const st = db.stories.find(x => x.id === sid); if (!st || st.status !== 'open') return;
       { const last = db.sections.filter(x => x.story_id === sid).sort((a, b) => b.n - a.n)[0]; if (st.turn_count > 0 && last && last.seat === st.turn_seat) return; }
       if (db.players.filter(p => p.circle_id === st.circle_id).length < 2) return;
+      if (!(st.window_minutes > 0)) return;   // no time limit
       if (Date.now() > new Date(st.turn_started_at).getTime() + st.window_minutes * 60000) {   // time's up: it passes to the next person
         Object.assign(st, {skipped_seat: st.turn_seat, skipped_at: nowIso(), turn_seat: nextSeat(db, st.circle_id, st.turn_seat), turn_started_at: nowIso(), updated_at: nowIso()});
         save(db);
