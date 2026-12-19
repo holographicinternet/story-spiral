@@ -244,7 +244,9 @@ async function storyView(id) {
   try { await api.tick(id); st = await api.story(id); } catch (e) {}
   let [players, secs] = await Promise.all([api.players(st.circle_id), api.sections(id)]);
   const colorOf = s => (players.find(p => p.seat === s.seat) || {}).color || '#999';
-  document.body.classList.add('wide'); cleanup.push(() => document.body.classList.remove('wide'));
+  document.body.classList.add('wide');
+  // leaving: take the spiral away first, then narrow the page, so it's a hard cut (no squeezed canvas in between)
+  cleanup.push(() => { const cv = $('spiral'); if (cv) cv.closest('.layout')?.remove(); document.body.classList.remove('wide'); });
   let spiral = null;
   const paint = () => {
     setMe(players);
