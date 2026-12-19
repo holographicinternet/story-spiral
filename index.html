@@ -308,6 +308,35 @@ html[data-look=type] .circname{text-transform:uppercase;letter-spacing:.12em;fon
 .gist{margin:10px 0 0;font:italic 400 15.5px/1.5 var(--read);color:var(--label)}
 html[data-look=type] .sofar .k{text-transform:uppercase;letter-spacing:.14em}
 html[data-look=type] .sofar p,html[data-look=type] .gist{font-style:normal;font-size:15.5px}
+/* finished story: keep it, share it */
+.keep{margin:30px 0 40px;padding-top:20px;border-top:1px solid var(--hair2)}
+.keep .k,.pdoc .k{font:500 12px/1.2 var(--ui,Inter),sans-serif;color:var(--mute);margin:0 0 10px;letter-spacing:.02em}
+.keep .row{gap:18px;flex-wrap:wrap;align-items:center}
+.keep .note{margin:0 0 12px;max-width:44ch}
+.countin{font:400 88px/1 var(--read);color:var(--me);margin:10px 0 6px;font-variant-numeric:tabular-nums}
+html[data-look=type] .countin{font-family:"Courier Prime",monospace}
+/* the printable story */
+.pdoc{max-width:640px;margin:0 auto 60px;color:var(--ink)}
+.pdoc h1{font:500 34px/1.15 var(--ui,Inter),sans-serif;margin:6px 0 8px;letter-spacing:-.01em}
+.pdoc .pmeta{font:400 12px/1.4 Inter,sans-serif;color:var(--mute);letter-spacing:.03em}
+.pvoices{display:flex;flex-wrap:wrap;gap:6px 16px;margin:14px 0 6px;font:500 13px/1.3 Inter,sans-serif}
+.pvoices .disc{margin-right:6px;vertical-align:-1px}
+.pspiral{display:block;width:min(100%,520px);height:auto;margin:22px auto 26px}
+.psum{margin:0 0 26px}.psum p{font:italic 400 17px/1.55 var(--read);margin:0}
+.ppass{margin:0 0 22px;break-inside:avoid}
+.ppass .who{font:500 13px/1.3 Inter,sans-serif;margin:0 0 6px}.ppass .who .disc{margin-right:7px;vertical-align:-1px}.ppass .who .m{color:var(--mute);font-weight:400;margin-left:8px}
+.ppass p{font:400 17px/1.6 var(--read);margin:0}
+html[data-look=type] .pdoc h1{font-family:"Courier Prime",monospace;text-transform:uppercase;letter-spacing:.18em;font-size:26px}
+html[data-look=type] .pdoc .pmeta,html[data-look=type] .pvoices,html[data-look=type] .ppass .who{font-family:"Courier Prime",monospace;text-transform:uppercase;letter-spacing:.14em}
+html[data-look=type] .ppass p,html[data-look=type] .psum p{font:400 14.5px/1.65 "Courier Prime",monospace}
+@media print{
+  @page{margin:18mm 16mm}
+  body{background:#fff!important}
+  header,footer,.nav,.colophon,.noprint,#toast{display:none!important}
+  .pdoc{max-width:none;margin:0}
+  .pspiral{width:118mm;margin:8mm auto 10mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 </style>
 </head>
 <body>
@@ -320,9 +349,9 @@ html[data-look=type] .sofar p,html[data-look=type] .gist{font-style:normal;font-
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio" preload="none" playsinline></audio>
 <script src="supabase.js"></script>
-<script src="glyphs.js"></script>
-<script src="mock.js"></script>
-<script src="ambient.js"></script>
-<script src="app.js"></script>
+<script src="glyphs.js?v=1797664823"></script>
+<script src="mock.js?v=1797664823"></script>
+<script src="ambient.js?v=1797664823"></script>
+<script src="app.js?v=1797664823"></script>
 </body>
 </html>
