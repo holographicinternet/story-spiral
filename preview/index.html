@@ -416,20 +416,18 @@ html[data-look=pervette] .colophon .looks button[aria-pressed=true]{text-decorat
 html[data-look=pervette] .pdoc h1{font:italic 400 52px/1 var(--display)}
 html[data-look=pervette] .pdoc .pmeta,html[data-look=pervette] .pvoices,html[data-look=pervette] .ppass .who{font-family:var(--ui);text-transform:uppercase;letter-spacing:.03em;color:var(--ink)!important}
 @media print{html[data-look=pervette] body{background:var(--bg)!important}}
-/* Pervette's third colour: white, to balance the pink and black */
+/* Pervette's third colour: white, used sparingly — knocked-out labels, and the disc behind the spiral */
 html[data-look=pervette] .crumb,html[data-look=pervette] .me{color:#fff}
 html[data-look=pervette] header.top .wrap{border-bottom-color:#fff}
 html[data-look=pervette] header.top .mark img{filter:brightness(0) invert(1)}
 html[data-look=pervette] .crumb{border-left-color:#fff}
 html[data-look=pervette] .item .t{color:#fff}
 html[data-look=pervette] .item .m{color:#fff;opacity:.85}
-html[data-look=pervette] .item .state{border-left-color:#fff}
 html[data-look=pervette] .sec .who .m{color:#fff}
-html[data-look=pervette] .sofar{background:#fff;border-top:0;padding:16px 18px;margin:4px 0 26px}
-html[data-look=pervette] .sofar p{border-left-color:#0d0d0d}
-html[data-look=pervette] .invite{background:#fff;border:0;padding:16px 18px}
-html[data-look=pervette] .keep{background:#fff;border-top:0;padding:18px 18px 22px}
-html[data-look=pervette] .strip .clock{color:#0d0d0d}
+html[data-look=pervette] .sofar .k,html[data-look=pervette] .heading > span,html[data-look=pervette] .keep .k{display:inline-block;justify-self:start;align-self:start;background:#fff;color:#0d0d0d;padding:5px 9px 4px;line-height:1}
+html[data-look=pervette] .sofar .k{font-size:17px}
+html[data-look=pervette] .invite .k{font:italic 400 16px/1.4 var(--read);text-transform:none;letter-spacing:0}
+html[data-look=pervette] .heading{border-top:0;padding-top:6px}
 html[data-look=pervette] .voices .disc{background:#fff!important;box-shadow:inset 0 0 0 2px #0d0d0d}
 html[data-look=pervette] .voices .open .disc{background:transparent!important}
 html[data-look=pervette] .hero svg circle:nth-of-type(even){fill:#fff}
@@ -450,9 +448,9 @@ html[data-look=pervette] .item .m{grid-row:2}
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio" preload="none" playsinline></audio>
 <script src="supabase.js"></script>
-<script src="glyphs.js?v=1797666755"></script>
-<script src="mock.js?v=1797666755"></script>
-<script src="ambient.js?v=1797666755"></script>
-<script src="app.js?v=1797666755"></script>
+<script src="glyphs.js?v=1797667148"></script>
+<script src="mock.js?v=1797667148"></script>
+<script src="ambient.js?v=1797667148"></script>
+<script src="app.js?v=1797667148"></script>
 </body>
 </html>

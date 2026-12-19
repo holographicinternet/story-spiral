@@ -886,6 +886,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
     const ink = '#171717';
     const {fs, Rn, rh, Rl} = geo();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    if (PV) { ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(W / 2, H / 2, Rl, 0, 7); ctx.fill(); }   // Pervette: the spiral sits on a white disc
     // soft edges: words fade into the clear centre and fade off past the outer ring; nothing is hard-cropped
     const alphaAt = rho => Math.max(0, Math.min(1, (rho - rh) / (rh * .4), (Rl - rho) / (fs * 1.4)));
     // a curve offset from the text path: baseline + k font sizes, sampled along x
