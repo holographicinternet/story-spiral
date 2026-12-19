@@ -88,6 +88,7 @@ function supabaseApi() {
 }
 const api = /[?&]mock\b/.test(location.search) && window.mockApi ? window.mockApi() : supabaseApi();
 { const raw = api.players; api.players = async c => (await raw(c)).map(p => ({...p, color: seatColor(p.seat)})); }
+{ const raw = api.audioUrl, cache = new Map(); api.audioUrl = async p => { const c = cache.get(p); if (c && c.exp > Date.now()) return c.u; const u = await raw(p); cache.set(p, {u, exp: Date.now() + 50 * 60000}); return u; }; }
 const setMe = players => { const me = players.find(p => p.user_id === api.uid()); const c = me ? me.color : '#171717'; document.documentElement.style.setProperty('--me', c); document.documentElement.style.setProperty('--me-on', onOf(c)); };
 
 /* ---------------- turn state ---------------- */
@@ -239,27 +240,23 @@ async function circleView(id) {
 // small diagrams for the two ways to play: everyone sees every voice, or each sees only the one before
 const modeArt = mode => { const cols = ['#EF3A9D', '#3155A4', '#FF4815', '#009B58', '#F9C900']; return `<svg viewBox="0 0 150 46" aria-hidden="true">${cols.map((c, i) => { const x = 15 + i * 30, last = i === cols.length - 1, prev = i === cols.length - 2; return mode === 'collective' ? `<circle cx="${x}" cy="23" r="10" fill="${c}" stroke="#fff" stroke-width="1.6"/>` : last ? `<circle cx="${x}" cy="23" r="10" fill="#fff"/><text x="${x}" y="28" text-anchor="middle" font-size="13" font-weight="700" fill="#171717" font-family="Inter, sans-serif">?</text>` : prev ? `<circle cx="${x}" cy="23" r="10" fill="${c}" stroke="#fff" stroke-width="1.6"/>` : `<circle cx="${x}" cy="23" r="9.4" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55"/>`; }).join('')}</svg>`; };
 function newStoryView(circleId) {
-  let mode = 'collective', win = 10;
   setCrumb('#/c/' + circleId, '← Circle');
+  const HELP = {collective: 'Everyone follows the whole spiral as it grows.', corpse: 'Each voice hears only the part before theirs. All is revealed at the end.'};
   view.innerHTML = `<h2>Start a story</h2>
     <form id="f" style="margin-top:18px">
       <div class="field"><label for="tt">Title</label><input class="in" id="tt" required maxlength="120" placeholder="The river that appeared"></div>
-      <div class="field"><label for="pr">Where it begins <small>· optional: a first line, a landscape, a question</small></label><input class="in" id="pr" maxlength="300" placeholder="A mysterious river appeared in the town…"></div>
-      <div class="field"><label>How it’s played</label><div class="opts" id="mode">
-        <button type="button" class="opt" data-v="collective" aria-pressed="true"><i class="dot"></i><span><b>Collective</b><small>Everyone follows the whole spiral as it grows.</small></span></button>
-        <button type="button" class="opt" data-v="corpse" aria-pressed="false"><i class="dot"></i><span><b>Surprise reveal</b><small>Each voice hears only the part before theirs. All is revealed at the end.</small></span></button></div></div>
-      <div class="field"><label>Time for each turn</label><div class="chips" id="win">${WINDOWS.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === win}"><i class="dot"></i>${l}</button>`).join('')}</div>
-        <small>If it runs out, anyone in the circle can catch the story. After twice as long, the wind carries it on.</small></div>
-      <div class="field"><label for="mt">Length <small>· leave empty to keep going round</small></label><input class="in" id="mt" type="number" min="2" max="200" inputmode="numeric" placeholder="Number of turns"></div>
+      <div class="picks">
+        <div class="field"><label for="md">How it’s played</label><select class="pick" id="md"><option value="collective">Collective</option><option value="corpse">Surprise reveal</option></select><small id="mdh">${HELP.collective}</small></div>
+        <div class="field"><label for="wn">Time for each turn</label><select class="pick" id="wn">${WINDOWS.map(([v, l]) => `<option value="${v}"${v === 10 ? ' selected' : ''}>${l}</option>`).join('')}</select><small>If it runs out, anyone can catch the story; after twice as long, the wind carries it on.</small></div>
+        <div class="field"><label for="mt">Length</label><select class="pick" id="mt"><option value="">Keep going round</option>${[3, 5, 8, 10, 12, 20].map(n => `<option value="${n}">${n} turns</option>`).join('')}</select></div>
+      </div>
       <p class="note">Each recording is 30 seconds to 3 minutes. You begin the story.</p>
       <p class="err" id="er"></p><button class="btn me-col">Start the story</button>
     </form>`;
-  const pick = (box, b) => box.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
-  $('mode').onclick = e => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.v; pick($('mode'), b); };
-  $('win').onclick = e => { const b = e.target.closest('button'); if (!b) return; win = +b.dataset.v; pick($('win'), b); };
+  $('md').onchange = () => $('mdh').textContent = HELP[$('md').value];
   $('f').onsubmit = async e => {
     e.preventDefault();
-    try { const st = await api.startStory({circle: circleId, title: $('tt').value.trim(), prompt: $('pr').value.trim(), mode, window: win, maxTurns: +$('mt').value || null}); go('#/s/' + st.id); }
+    try { const st = await api.startStory({circle: circleId, title: $('tt').value.trim(), prompt: '', mode: $('md').value, window: +$('wn').value, maxTurns: +$('mt').value || null}); go('#/s/' + st.id); }
     catch (er) { $('er').textContent = errText(er); }
   };
 }
@@ -369,7 +366,7 @@ function editWords(s) {
 /* ---------------- playback ---------------- */
 const audio = $('audio');
 let playingId = null, playBtn = null;
-let playReq = 0;
+let playReq = 0, seekGuard = null;   // seekGuard: where playback is meant to start, so the spiral doesn't follow a half-finished seek
 async function playSection(s, t = 0, btn = null) {
   if (!s?.audio_path) return;
   if (playingId === s.id && !audio.paused && !t) { audio.pause(); return; }
@@ -377,8 +374,12 @@ async function playSection(s, t = 0, btn = null) {
   try {
     if (playingId !== s.id) { const u = await api.audioUrl(s.audio_path); if (my !== playReq) return; audio.src = u; playingId = s.id; }
     await new Promise(r => { if (audio.readyState >= 1) r(); else { audio.onloadedmetadata = r; setTimeout(r, 2000); } });
+    seekGuard = {id: s.id, t, until: performance.now() + 4000};
     try { audio.currentTime = t; } catch (e) {}
+    if (audio.seeking) await new Promise(r => { audio.addEventListener('seeked', r, {once: true}); setTimeout(r, 1500); });
+    if (my !== playReq) return;
     await audio.play();
+    if (t > 1 && Math.abs(audio.currentTime - t) > 1.5) { try { audio.currentTime = t; } catch (e) {} }
     if (playBtn) playBtn.innerHTML = PLAY; playBtn = btn; if (btn) btn.innerHTML = PAUSE;
   } catch (e) { if (e?.name === 'AbortError' || my !== playReq) return; toast('Couldn’t play that: ' + errText(e)); }
 }
@@ -626,10 +627,18 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
     const a = -Math.PI / 2 + phi; return {x: W / 2 + rho * Math.cos(a), y: H / 2 + rho * Math.sin(a), a, lam, rho};
   }
   const idxAt = x => { let lo = 0, hi = items.length - 1; if (hi < 0) return -1; if (x < items[0].x) return 0; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (items[m].x <= x) lo = m; else hi = m - 1; } return lo; };
+  let primeT = null;
+  function prime() {
+    clearTimeout(primeT);
+    primeT = setTimeout(() => {
+      const s = sectionHere(); if (!alive || !audio.paused || !s?.audio_path || playingId === s.id) return;
+      api.audioUrl(s.audio_path).then(u => { if (alive && audio.paused && playingId !== s.id && sectionHere() === s) { audio.preload = 'auto'; audio.src = u; playingId = s.id; } }).catch(() => {});
+    }, 300);
+  }
   function setX(x) {
     xc = Math.max(items[0]?.x ?? 0, Math.min(items[items.length - 1]?.x ?? 0, x));
     let k = idxAt(xc); while (items[k] && items[k].kind !== 'w' && items[k + 1]) k++;
-    if (k !== cur) { cur = k; follow(); if (items[k]?.s) { Ambient.voice(items[k].s.seat); Scrub.load(items[k].s); const nx = nextVoice(items[k].s); if (nx) Scrub.load(nx); } paintPlay(); }
+    if (k !== cur) { const was = items[cur]?.s; cur = k; follow(); if (items[k]?.s && items[k].s !== was) prime(); if (items[k]?.s) { Ambient.voice(items[k].s.seat); Scrub.load(items[k].s); const nx = nextVoice(items[k].s); if (nx) Scrub.load(nx); } paintPlay(); }
     draw();
   }
   // the transcript follows the needle
@@ -711,6 +720,16 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       along(it.x - it.w / 2 - 3, it.x + it.w / 2 + 3, .36, (q, r) => { const X = W / 2 + r * Math.cos(q.a), Y = H / 2 + r * Math.sin(q.a); if (first) { ctx.moveTo(X, Y); first = false; } else ctx.lineTo(X, Y); });
       ctx.stroke();
     }
+    // the word passing the playhead: a pink band along the curve, so the eye knows which line to follow
+    const ci = items[cur];
+    if (ci && ci.kind === 'w' && ci.s && !ci.mute) {
+      const qc = place(ci.x - xc), a = alphaAt(qc.rho);
+      if (a > .01 && fs * qc.lam >= 4) {
+        ctx.globalAlpha = a; ctx.strokeStyle = '#FFB3D9'; ctx.lineWidth = fs * qc.lam * 1.32; ctx.beginPath(); let first = true;
+        along(ci.x - ci.w / 2 - 4, ci.x + ci.w / 2 + 4, .36, (q, r) => { const X = W / 2 + r * Math.cos(q.a), Y = H / 2 + r * Math.sin(q.a); if (first) { ctx.moveTo(X, Y); first = false; } else ctx.lineTo(X, Y); });
+        ctx.stroke();
+      }
+    }
     // letters: each one sits on the spiral as its baseline and turns with it
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.font = font(F);
     const setAt = (q, lift) => { const r = q.rho + fs * q.lam * lift, X = W / 2 + r * Math.cos(q.a), Y = H / 2 + r * Math.sin(q.a), sc = zf * q.lam, an = q.a + Math.PI / 2, c = Math.cos(an) * sc, sn = Math.sin(an) * sc; ctx.setTransform(dpr * c, dpr * sn, -dpr * sn, dpr * c, dpr * X, dpr * Y); };
@@ -721,7 +740,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       if (it.kind === 'start') { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = a; const r = qc.rho + px * .36, z = Math.max(3, Math.min(10, px * .55)); ctx.fillStyle = it.col; ctx.beginPath(); ctx.arc(W / 2 + r * Math.cos(qc.a), H / 2 + r * Math.sin(qc.a), z, 0, 7); ctx.fill(); continue; }
       if (px < 4) { if (n % 2 === 0) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = a * .55; ctx.fillStyle = it.band || it.ink; ctx.beginPath(); ctx.arc(qc.x, qc.y, Math.max(.8, px * .3), 0, 7); ctx.fill(); } continue; }
       if (it.kind === 'g') { ctx.globalAlpha = a; setAt(qc, .36); const gw = it.w * .92; ctx.drawImage(glyphImg(it.g, gcol(it.g)), -gw / 2, -gw / 2, gw, gw); continue; }
-      ctx.fillStyle = it.band ? ink : it.ink;
+      ctx.fillStyle = (it.band || n === cur) ? ink : it.ink;
       const left = it.x - it.w / 2;
       for (const [c, off] of it.ch) { const q = place(left + off - xc), al = alphaAt(q.rho); if (al <= .01) continue; ctx.globalAlpha = al; setAt(q, 0); ctx.fillText(c, 0, 0); }
     }
@@ -790,7 +809,10 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   function tick() {
     if (!alive) return; requestAnimationFrame(tick);
     if (inertia) { vel *= .94; if (Math.abs(vel) < .01) { inertia = false; vel = 0; settle(); } else { setX(xc + vel * 16); scrubHere(); } return; }
-    if (!drag && isMine()) { const s = voiced().find(q => q.id === playingId), x = s && xAtTime(s, audio.currentTime); if (x != null && Math.abs(x - xc) > .3) setX(x); }
+    if (!drag && isMine() && !audio.seeking && audio.readyState >= 3) {
+      const g = seekGuard; if (g && g.id === playingId && performance.now() < g.until && Math.abs(audio.currentTime - g.t) > 1.2) { /* still landing: hold still */ }
+      else { seekGuard = null; const s = voiced().find(q => q.id === playingId), x = s && xAtTime(s, audio.currentTime); if (x != null && Math.abs(x - xc) > .3) setX(x); }
+    }
     const on = isMine(); if (on !== pb._on) { paintPlay(); if (on) Ambient.start(st.id, sectionHere()?.seat ?? 0, .22, true); else if (!drag && !inertia && !wasPlaying && !audio.ended) Ambient.stop(); }
   }
   requestAnimationFrame(tick); own.push(() => { alive = false; });
