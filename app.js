@@ -544,8 +544,9 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   const ctx = cv.getContext('2d'), F = 17;
   const colorOf = s => (players.find(p => p.seat === s.seat) || {}).color || '#999';
   const meas = document.createElement('canvas').getContext('2d');
-  const font = px => `${px}px "Instrument Serif", Georgia, serif`;
-  let items = [], xc = 0, W = 0, H = 0, zf = 1, cur = -1, fitted = true;
+  const font = px => `400 ${px}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the spiral sets its words in a sans
+  const serif = px => `${px}px "Instrument Serif", Georgia, serif`;
+  let items = [], xc = 0, W = 0, H = 0, zf = 1, cur = -1, dpr = 1;
   marksBy = marksBy || storyMarks(secs);
   function build() {
     meas.font = font(F); const sp = meas.measureText(' ').width;
@@ -555,33 +556,27 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       if (!s) { for (let k = 0; k < 3; k++) { items.push({kind: 'hidden', x: x + 6, w: 12}); x += 18; } x += 14; continue; }
       const col = colorOf(s);
       items.push({kind: 'start', s, col, ink: inkOf(col), x: x + 11, w: 22}); x += 30;
-      if (s.kind === 'wind') { const w = meas.measureText('the wind passed through').width; items.push({kind: 'w', s, i: 0, t: 'the wind passed through', w, x: x + w / 2, col, ink: '#a3a3a3', mute: true}); x += w + 24; continue; }
+      if (s.kind === 'wind') { const t = 'the wind passed through'; let w = 0; const ch = [...t].map(c => { const cw = meas.measureText(c).width; const r = [c, w + cw / 2]; w += cw; return r; }); items.push({kind: 'w', s, i: 0, t, ch, w, x: x + w / 2, col, ink: '#a3a3a3', mute: true}); x += w + 24; continue; }
       const toks = tokens(s.transcript || (s.audio_path ? '(voice)' : ''));
       const marks = marksBy.get(s.id) || [];
       const times = wordTimes(s, toks);
       toks.forEach((tk, i) => {
         const mk = marks[i] && !marks[i].again ? marks[i] : null;
         if (mk) { const gw = F * .9; items.push({kind: 'g', s, g: mk.g, band: pale(mk.band), w: gw, x: x + 3 + gw / 2}); x += gw + 5; }
-        const w = meas.measureText(tk.raw).width;
-        items.push({kind: 'w', s, i, t: tk.raw, time: times[i], w, x: x + w / 2, col, ink: inkOf(col), band: mk ? pale(mk.band) : null});
+        let w = 0; const ch = [...tk.raw].map(c => { const cw = meas.measureText(c).width; const r = [c, w + cw / 2]; w += cw; return r; });
+        items.push({kind: 'w', s, i, t: tk.raw, ch, time: times[i], w, x: x + w / 2, col, ink: inkOf(col), band: mk ? pale(mk.band) : null});
         x += w + sp;
       });
       x += 30;
     }
     xc = items.length ? items[items.length - 1].x : 0;
-    fit(); setX(xc);
+    setX(xc);
   }
   // Geometry: the needle ring sits near the edge; earlier words wind inward and stop at a clear centre,
   // where the word under the needle is shown large.
-  const geo = () => { const fs = F * zf, g = fs * 1.55, Rn = Math.max(fs * 3.2, Math.min(W, H) * .44 - fs * .8); return {fs, g, Rn, rh: Math.max(Math.min(W, H) * .135, 40)}; };
-  // fit-to-story: choose the size that lets the whole story wind from the needle down to the centre
-  function fitZoom() {
-    if (!W || items.length < 2) return 1.6;
-    const L = items[items.length - 1].x - items[0].x; let z = 1.4;
-    for (let k = 0; k < 6; k++) { const fs = F * z, Rn = Math.min(W, H) * .44 - fs * .8, rh = Math.max(Math.min(W, H) * .135, 40); z = Math.sqrt(2 * Math.PI * Rn * Rn * Math.log(Rn / (rh * 1.12)) / (1.55 * F * L)); z = Math.min(2.4, Math.max(.92, z)); }
-    return z;
-  }
-  function fit() { zf = fitZoom(); fitted = true; }
+  // Geometry: one fixed scale. The needle ring sits just inside the edge; words beyond it fade away,
+  // and earlier words wind inward, fading out round a clear centre that shows the word under the needle.
+  const geo = () => { const fs = F * zf, g = fs * 1.6, Rl = Math.min(W, H) / 2 - 2; return {fs, g, Rl, Rn: Math.max(fs * 3.2, Rl - fs * 2.6), rh: Math.max(Math.min(W, H) * .14, 44)}; };
   function place(dx) {
     const {g, Rn} = geo(), u = dx * zf; let phi, rho, lam;
     if (u >= 0) { phi = (-Rn + Math.sqrt(Rn * Rn + g * u / Math.PI)) * (2 * Math.PI / g); rho = Rn + g * phi / (2 * Math.PI); lam = 1; }
@@ -639,111 +634,113 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   const onEnded = () => { const s = voiced().find(q => q.id === playingId); const nx = s && nextVoice(s); if (nx && !drag) { setX(startX(nx)); playSection(nx, 0); } else if (!nx) Ambient.outro(); };
   audio.addEventListener('ended', onEnded); own.push(() => audio.removeEventListener('ended', onEnded));
   // controls: zoom out · fit · zoom in | previous voice · play · next voice | ambience
-  ctl.innerHTML = `<div class="grp"><button class="cbtn" id="zo" aria-label="Zoom out">${ICON.minus}</button><button class="cbtn" id="zfit" aria-label="Fit the whole story">${ICON.fit}</button><button class="cbtn" id="zi" aria-label="Zoom in">${ICON.plus}</button></div>
-    <span class="sep"></span>
-    <div class="grp"><button class="cbtn" id="pv" aria-label="Previous voice">${ICON.prev}</button><button class="cbtn play" id="pp" aria-label="Play from the needle"></button><button class="cbtn" id="nx" aria-label="Next voice">${ICON.next}</button></div>
-    <span class="sep"></span>
-    <button class="amb" id="amb" aria-pressed="true">${WAVE}<span>Ambience</span></button>`;
-  const pb = $('pp');
-  function paintPlay() {
-    const c = items[cur]?.s ? colorOf(items[cur].s) : '#171717', on = isMine();
-    pb.style.setProperty('--cur', c); pb.style.color = onOf(c); pb.innerHTML = on ? PAUSE : PLAY; pb._on = on;
-    pb.setAttribute('aria-label', on ? 'Pause' : 'Play from the needle');
-  }
-  const zoomBy = k => { zf = Math.min(3.2, Math.max(.5, zf * k)); fitted = false; draw(); };
-  $('zo').onclick = () => zoomBy(1 / 1.3); $('zi').onclick = () => zoomBy(1.3);
-  $('zfit').onclick = () => { fit(); setX(items[items.length - 1]?.x ?? 0); };
-  const jump = dir => {
-    const ss = sections(), s = sectionHere(); let k = ss.indexOf(s);
-    if (dir < 0 && s && xc - startX(s) > 40) k += 1;   // a little way in: back to this voice's start
-    const t = ss[Math.max(0, Math.min(ss.length - 1, k + dir))]; if (!t) return;
-    const was = isMine(); setX(startX(t)); if (was) { if (t.audio_path) playSection(t, 0); else audio.pause(); }
-  };
-  $('pv').onclick = () => jump(-1); $('nx').onclick = () => jump(1);
-  pb.onclick = () => { Scrub.ctx(); if (isMine()) audio.pause(); else playHere(); };
+  ctl.innerHTML = `<button class="amb" id="amb" aria-pressed="true">${WAVE}<span>Ambience</span></button>`;
+  const pb = {_on: false};
+  function paintPlay() { pb._on = isMine(); cv.setAttribute('aria-pressed', pb._on); draw(); }
+  const togglePlay = () => { Scrub.ctx(); if (isMine()) { audio.pause(); Ambient.stop(); } else playHere(); };
+  cv.tabIndex = 0; cv.setAttribute('role', 'button');
+  cv.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); togglePlay(); } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setX(xc + (e.key === 'ArrowRight' ? 40 : -40)); } });
   const ab = $('amb'), paintAmb = () => { ab.setAttribute('aria-pressed', Ambient.enabled()); ab.querySelector('span').textContent = Ambient.enabled() ? 'Ambience' : 'Ambience off'; };
   paintAmb(); ab.onclick = () => { Ambient.setEnabled(!Ambient.enabled()); paintAmb(); if (Ambient.enabled() && isMine()) Ambient.start(st.id, sectionHere()?.seat ?? 0, .22, true); };
   function draw() {
     if (!W) return;
-    const ink = '#171717', guide = '#e4e4e4';
-    const {fs, g, Rn, rh} = geo(); ctx.clearRect(0, 0, W, H);
-    const rMax = Math.hypot(W, H) / 2 + 30;
-    // the path, only where the story is (no empty rings), just inside the words
+    const ink = '#171717';
+    const {fs, Rn, rh, Rl} = geo();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    // soft edges: words fade into the clear centre and fade off past the outer ring; nothing is hard-cropped
+    const alphaAt = rho => Math.max(0, Math.min(1, (rho - rh) / (rh * .4), (Rl - rho) / (fs * 1.4)));
+    // a curve offset from the text path: baseline + k font sizes, sampled along x
+    const along = (x0, x1, k, fn) => { const step = Math.max(1.5, 3 / zf); for (let x = x0; x <= x1 + .01; x += step) { const q = place(Math.min(x, x1) - xc); fn(q, q.rho + fs * q.lam * k); } };
+    // the path itself, a hairline just under the letters, only where the story is
     if (items.length > 1) {
-      ctx.strokeStyle = guide; ctx.lineWidth = 1; ctx.beginPath(); let started = false;
-      const x0 = items[0].x - 10, x1 = items[items.length - 1].x + 10, step = Math.max(2, 5 / zf);
-      for (let x = x0; x <= x1; x += step) {
-        const q = place(x - xc); if (q.rho < rh * .95 || q.rho > rMax) { started = false; continue; }
-        const r = q.rho - fs * q.lam * .7, X = W / 2 + r * Math.cos(q.a), Y = H / 2 + r * Math.sin(q.a);
-        if (!started) { ctx.moveTo(X, Y); started = true; } else ctx.lineTo(X, Y);
-      }
+      ctx.strokeStyle = '#e8e8e8'; ctx.lineWidth = 1; let pen = false; ctx.beginPath();
+      along(items[0].x - 10, items[items.length - 1].x + 10, -.32, (q, r) => {
+        const a = alphaAt(q.rho); if (a < .35) { pen = false; return; }
+        const X = W / 2 + r * Math.cos(q.a), Y = H / 2 + r * Math.sin(q.a); if (!pen) { ctx.moveTo(X, Y); pen = true; } else ctx.lineTo(X, Y);
+      });
       ctx.stroke();
     }
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (let n = 0; n < items.length; n++) {
-      const it = items[n], q = place(it.x - xc); if (q.rho > rMax || q.rho < rh) continue;
-      const fade = Math.min(1, (q.rho - rh) / (rh * .35));
-      const px = fs * q.lam; ctx.globalAlpha = fade;
-      if (it.kind === 'hidden') { ctx.fillStyle = '#cfcfcf'; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.2, px * .2), 0, 7); ctx.fill(); continue; }
-      if (it.kind === 'start') { const z = Math.max(3, Math.min(11, px * .62)); ctx.fillStyle = it.col; ctx.beginPath(); ctx.arc(q.x, q.y, z, 0, 7); ctx.fill(); continue; }
-      if (px < 4) { if (n % 2 === 0) { ctx.fillStyle = it.band || it.ink; ctx.globalAlpha = fade * .55; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(.8, px * .3), 0, 7); ctx.fill(); } continue; }
-      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.a + Math.PI / 2); const sc = zf * q.lam; ctx.scale(sc, sc);
-      if (it.kind === 'g') { ctx.fillStyle = it.band; ctx.fillRect(-it.w / 2 - 3, -F * .56, it.w + 6, F * 1.1); ctx.drawImage(glyphImg(it.g, gcol(it.g)), -it.w / 2 + 1, -it.w / 2 + 1, it.w - 2, it.w - 2); ctx.restore(); continue; }
-      if (it.band) { ctx.fillStyle = it.band; ctx.fillRect(-it.w / 2 - 3, -F * .56, it.w + 6, F * 1.1); }
-      ctx.fillStyle = it.band ? ink : it.ink; ctx.font = font(F); ctx.fillText(it.t, 0, 1);
-      ctx.restore();
+    // keyword bands follow the curve, behind their letters
+    ctx.lineCap = 'butt';
+    for (const it of items) {
+      if (!it.band) continue;
+      const qc = place(it.x - xc), a = alphaAt(qc.rho); if (a <= .01 || fs * qc.lam < 4) continue;
+      ctx.globalAlpha = a; ctx.strokeStyle = it.band; ctx.lineWidth = fs * qc.lam * 1.3; ctx.beginPath(); let first = true;
+      along(it.x - it.w / 2 - 3, it.x + it.w / 2 + 3, .36, (q, r) => { const X = W / 2 + r * Math.cos(q.a), Y = H / 2 + r * Math.sin(q.a); if (first) { ctx.moveTo(X, Y); first = false; } else ctx.lineTo(X, Y); });
+      ctx.stroke();
     }
-    ctx.globalAlpha = 1;
+    // letters: each one sits on the spiral as its baseline and turns with it
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.font = font(F);
+    const setAt = (q, lift) => { const r = q.rho + fs * q.lam * lift, X = W / 2 + r * Math.cos(q.a), Y = H / 2 + r * Math.sin(q.a), sc = zf * q.lam, an = q.a + Math.PI / 2, c = Math.cos(an) * sc, sn = Math.sin(an) * sc; ctx.setTransform(dpr * c, dpr * sn, -dpr * sn, dpr * c, dpr * X, dpr * Y); };
+    for (let n = 0; n < items.length; n++) {
+      const it = items[n], qc = place(it.x - xc), a = alphaAt(qc.rho); if (a <= .01) continue;
+      const px = fs * qc.lam;
+      if (it.kind === 'hidden') { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = a; ctx.fillStyle = '#cfcfcf'; ctx.beginPath(); ctx.arc(qc.x, qc.y, Math.max(1.2, px * .2), 0, 7); ctx.fill(); continue; }
+      if (it.kind === 'start') { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = a; const r = qc.rho + px * .36, z = Math.max(3, Math.min(10, px * .55)); ctx.fillStyle = it.col; ctx.beginPath(); ctx.arc(W / 2 + r * Math.cos(qc.a), H / 2 + r * Math.sin(qc.a), z, 0, 7); ctx.fill(); continue; }
+      if (px < 4) { if (n % 2 === 0) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = a * .55; ctx.fillStyle = it.band || it.ink; ctx.beginPath(); ctx.arc(qc.x, qc.y, Math.max(.8, px * .3), 0, 7); ctx.fill(); } continue; }
+      if (it.kind === 'g') { ctx.globalAlpha = a; setAt(qc, .36); const gw = it.w * .92; ctx.drawImage(glyphImg(it.g, gcol(it.g)), -gw / 2, -gw / 2, gw, gw); continue; }
+      ctx.fillStyle = it.band ? ink : it.ink;
+      const left = it.x - it.w / 2;
+      for (const [c, off] of it.ch) { const q = place(left + off - xc), al = alphaAt(q.rho); if (al <= .01) continue; ctx.globalAlpha = al; setAt(q, 0); ctx.fillText(c, 0, 0); }
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1;
     // the playhead: a fine line and a point, just outside the needle ring
-    const ty = H / 2 - Rn - fs * .78;
-    ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(W / 2, ty); ctx.lineTo(W / 2, ty - 13); ctx.stroke();
-    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(W / 2, ty - 16, 3.2, 0, 7); ctx.fill();
-    // the centre: the word under the needle, large, in the speaker's ink
+    const ty = H / 2 - Rn - fs * 1.05;
+    ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(W / 2, ty); ctx.lineTo(W / 2, ty - 10); ctx.stroke();
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(W / 2, ty - 13, 3, 0, 7); ctx.fill();
+    // the centre: the word under the needle, then a small play / pause mark (tap the centre), then who and when
     const it = items[cur];
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     if (it && it.s && it.kind === 'w') {
       const word = it.mute ? '~' : it.t.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '') || it.t;
-      let size = Math.min(rh * .78, 64); ctx.font = font(size); const wd = ctx.measureText(word).width; if (wd > rh * 1.75) { size *= rh * 1.75 / wd; ctx.font = font(size); }
-      ctx.fillStyle = it.ink; ctx.fillText(word, W / 2, H / 2 + size * .18);
-      ctx.font = `400 ${Math.max(11, Math.min(13, rh * .12))}px Inter, Helvetica, sans-serif`; ctx.fillStyle = '#6b6b6b';
-      const t = timeAt(xc); ctx.fillText(`${it.s.name || ''}${t != null ? ' · ' + fmt(t) : ''}`, W / 2, H / 2 + size * .18 + Math.max(16, size * .38));
+      let size = Math.min(rh * .72, 60); ctx.font = serif(size); const wd = ctx.measureText(word).width; if (wd > rh * 1.7) { size *= rh * 1.7 / wd; ctx.font = serif(size); }
+      const base = H / 2 + size * .1;
+      ctx.fillStyle = it.ink; ctx.fillText(word, W / 2, base);
+      // play is a small triangle, pause two bars: centred under the word, never a disc over the spiral's centre
+      const my = base + Math.max(13, size * .3), m = 6.5, col = it.s.audio_path ? colorOf(it.s) : '#cfcfcf';
+      ctx.fillStyle = col; ctx.beginPath();
+      if (pb._on) { ctx.rect(W / 2 - m * .85, my - m, m * .6, m * 2); ctx.rect(W / 2 + m * .25, my - m, m * .6, m * 2); }
+      else { ctx.moveTo(W / 2 - m * .75, my - m); ctx.lineTo(W / 2 + m * 1.05, my); ctx.lineTo(W / 2 - m * .75, my + m); ctx.closePath(); }
+      ctx.fill();
+      ctx.font = `400 ${Math.max(11, Math.min(12.5, rh * .12))}px Inter, Helvetica, sans-serif`; ctx.fillStyle = '#6b6b6b';
+      const t = timeAt(xc); ctx.fillText(`${it.s.name || ''}${t != null ? ' · ' + fmt(t) : ''}`, W / 2, my + m + 15);
     } else if (!items.length) {
-      ctx.font = `italic ${Math.min(rh * .3, 30)}px "Instrument Serif", Georgia, serif`; ctx.fillStyle = '#6b6b6b';
-      ctx.fillText('The first voice', W / 2, H / 2 - 4); ctx.fillText('is on its way', W / 2, H / 2 + Math.min(rh * .3, 30));
+      ctx.font = `italic ${Math.min(rh * .3, 28)}px "Instrument Serif", Georgia, serif`; ctx.fillStyle = '#6b6b6b';
+      ctx.fillText('The first voice', W / 2, H / 2 - 4); ctx.fillText('is on its way', W / 2, H / 2 + Math.min(rh * .3, 28));
     }
   }
   window.__redrawSpiral = draw; own.push(() => { if (window.__redrawSpiral === draw) window.__redrawSpiral = null; });
-  function resize() { const r = devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight; if (!W) return; cv.width = W * r; cv.height = H * r; ctx.setTransform(r, 0, 0, r, 0, 0); if (fitted) fit(); draw(); }
+  // the one default scale: type grows a little with the space it has
+  function resize() { dpr = devicePixelRatio || 1; W = cv.clientWidth; H = cv.clientHeight; if (!W) return; cv.width = W * dpr; cv.height = H * dpr; zf = Math.max(.95, Math.min(1.4, Math.min(W, H) / 360)); draw(); }
   let drag = null, vel = 0, inertia = false, wasPlaying = false, alive = true; const ang = (x, y) => Math.atan2(y - H / 2, x - W / 2);
   const scrubHere = () => { const s = sectionHere(); if (s) Scrub.at(s, timeAt(xc)); };
   function settle() { Scrub.reset(); wasPlaying = false; playHere(true); }
-  // pinch to zoom (two fingers); one finger turns
-  const pts = new Map(); let pinch = null;
+  // One finger turns. The canvas lets the page take up/down swipes (touch-action: pan-y), so on a phone you can
+  // scroll past the spiral; a turn that starts sideways (top or bottom of the ring) stays with the spiral.
   cv.addEventListener('pointerdown', e => {
-    cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x: e.offsetX, y: e.offsetY});
-    if (pts.size === 2) { const [p1, p2] = [...pts.values()]; pinch = {d: Math.hypot(p1.x - p2.x, p1.y - p2.y), z: zf}; drag = null; return; }
+    if (e.button > 0) return;
     Scrub.ctx(); inertia = false; vel = 0;
-    if (isMine()) { wasPlaying = true; audio.pause(); }
-    drag = {a: ang(e.offsetX, e.offsetY), t: performance.now(), x0: e.offsetX, y0: e.offsetY, t0: performance.now(), moved: 0};
+    drag = {a: ang(e.offsetX, e.offsetY), t: performance.now(), x0: e.offsetX, y0: e.offsetY, t0: performance.now(), moved: 0, id: e.pointerId};
   });
   cv.addEventListener('pointermove', e => {
-    if (pts.has(e.pointerId)) pts.set(e.pointerId, {x: e.offsetX, y: e.offsetY});
-    if (pinch && pts.size === 2) { const [p1, p2] = [...pts.values()]; zf = Math.min(3.2, Math.max(.5, pinch.z * Math.hypot(p1.x - p2.x, p1.y - p2.y) / pinch.d)); fitted = false; draw(); return; }
-    if (!drag || Math.hypot(e.offsetX - W / 2, e.offsetY - H / 2) < 16) return;
+    if (!drag || e.pointerId !== drag.id || Math.hypot(e.offsetX - W / 2, e.offsetY - H / 2) < 16) return;
     const a = ang(e.offsetX, e.offsetY); let da = a - drag.a; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
     const dx = -da * geo().Rn / zf, now = performance.now(), dt = Math.max(8, now - drag.t);
-    drag.moved = Math.max(drag.moved, Math.hypot(e.offsetX - drag.x0, e.offsetY - drag.y0)); if (drag.moved < 6) { drag.a = a; return; }
+    const was = drag.moved; drag.moved = Math.max(drag.moved, Math.hypot(e.offsetX - drag.x0, e.offsetY - drag.y0)); if (drag.moved < 6) { drag.a = a; return; }
+    if (was < 6) { try { cv.setPointerCapture(e.pointerId); } catch (er) {} if (isMine()) { wasPlaying = true; audio.pause(); } }   // a turn has begun
     setX(xc + dx); vel = vel * .6 + (dx / dt) * .4; drag.a = a; drag.t = now; scrubHere();
   });
   const up = e => {
-    pts.delete(e.pointerId); if (pinch) { if (pts.size < 2) pinch = null; return; }
-    if (!drag) return; const tap = drag.moved < 6 && performance.now() - drag.t0 < 400; drag = null;
-    if (tap) { Scrub.reset(); if (wasPlaying) { wasPlaying = false; Ambient.stop(); } else playHere(); return; }   // tap: stop, or play from the needle
-    if (Math.abs(vel) > .08) inertia = true; else settle();                                                       // turn and let go: it plays on from there
+    if (!drag || e.pointerId !== drag.id) return;
+    const turned = drag.moved >= 6, tap = !turned && performance.now() - drag.t0 < 400 && e.type === 'pointerup'; drag = null;
+    if (tap) { Scrub.reset(); togglePlay(); return; }                 // tap anywhere (the centre is the natural place): play / pause
+    if (!turned) return;                                              // the page took it as a scroll
+    if (Math.abs(vel) > .08) inertia = true; else settle();           // turn and let go: it plays on from there
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  // trackpad: sideways swipes turn the spiral; up/down scroll the page as usual
   let wheelT = null;
-  cv.addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey) { zoomBy(Math.exp(-e.deltaY * .01)); } else { Scrub.ctx(); if (isMine()) audio.pause(); setX(xc + e.deltaY * .6); scrubHere(); clearTimeout(wheelT); wheelT = setTimeout(settle, 350); } }, {passive: false});
+  cv.addEventListener('wheel', e => { if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; e.preventDefault(); Scrub.ctx(); if (isMine()) { wasPlaying = true; audio.pause(); } setX(xc + e.deltaX * .6); scrubHere(); clearTimeout(wheelT); wheelT = setTimeout(settle, 350); }, {passive: false});
   function tick() {
     if (!alive) return; requestAnimationFrame(tick);
     if (inertia) { vel *= .94; if (Math.abs(vel) < .01) { inertia = false; vel = 0; settle(); } else { setX(xc + vel * 16); scrubHere(); } return; }
@@ -753,7 +750,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   requestAnimationFrame(tick); own.push(() => { alive = false; });
   const ro = new ResizeObserver(resize); ro.observe(cv); own.push(() => ro.disconnect());
   if (document.fonts) document.fonts.ready.then(() => { if (alive) build(); });
-  build(); resize(); paintPlay();
+  resize(); build(); paintPlay();
   const dispose = () => own.forEach(f => { try { f(); } catch (e) {} });
   cleanup.push(dispose);
   return {
