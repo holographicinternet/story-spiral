@@ -678,7 +678,11 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   // play from the needle; at the end of one voice, run on into the next
   function playHere(fromScrub) {
     const s = sectionHere(); if (!s?.audio_path && fromScrub) return;
-    if (!s?.audio_path) { const v = voiced().find(q => startX(q) >= xc); if (v) { setX(startX(v)); return playSection(v, 0); } return toast('No voice here. Turn to a recorded part.'); }
+    if (!s?.audio_path) {   // a written part: play on from the nearest recording (ahead, else from the first one)
+      const vs = voiced(), v = vs.find(q => startX(q) >= xc) || vs[0];
+      if (v) { setX(startX(v)); return playSection(v, 0); }
+      return toast('This story has only written parts so far: no recordings to play yet.');
+    }
     const v = voiced(); if (s === v[v.length - 1] && xc >= items[items.length - 1].x - 1) { if (fromScrub) return; const f = v[0]; setX(startX(f)); return playSection(f, 0); }
     playSection(s, Math.max(0, timeAt(xc) ?? 0));
   }
