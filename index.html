@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
 <style>
 /* Story Spiral — visual system. White field, near-black ink, hairlines; the story brings the colour.
    Type: Instrument Serif (titles, prompts, excerpts) · Newsreader (spoken text) · Inter (interface). */
@@ -232,6 +232,56 @@ h2{font-size:clamp(24px,6.4vw,30px);margin:14px 0 6px}
 @media (min-width:980px){ body.wide .crumb{max-width:40vw} }
 .heroTurn{transform-origin:210px 210px;animation:heroturn 160s linear infinite}
 @keyframes heroturn{to{transform:rotate(360deg)}}
+
+/* ---- nudge back (Dec 18 evening): no boxes, no panels; dotted fields; text options with a colour dot ---- */
+.in{background:transparent;border:0;border-bottom:1.5px dotted #8f8f8f;padding:8px 0;min-height:46px;font-size:19px}
+.in:focus{background:transparent;border:0;border-bottom:1.5px dotted var(--ink);padding:8px 0}
+.words{background:transparent;border:0;border-left:2px solid var(--me);padding:2px 0 2px 16px}
+.words:focus{background:transparent}
+.strip{background:none;padding:10px 0;margin:10px 0 2px;gap:6px 12px}
+.strip .btn{min-height:36px;padding:0 13px;font-size:14px}
+.invite{background:none;padding:0;margin:2px 0 26px}
+.opts{display:grid;gap:10px}
+.opt{display:flex;gap:12px;align-items:flex-start;background:none;border:0;padding:4px 0;text-align:left;color:var(--ink);font-size:16px;min-height:40px}
+.opt b{font-weight:500}
+.opt small{display:block;color:var(--label);font-size:13.5px;margin-top:2px;line-height:1.4}
+.dot{width:14px;height:14px;border-radius:50%;border:1.3px solid var(--ink);flex:none;margin-top:4px;display:inline-block}
+.opt[aria-pressed=true] .dot{background:var(--red);border-color:var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:4px 20px}
+.chips button{background:none;border:0;padding:4px 0;min-height:38px;display:inline-flex;align-items:center;gap:8px;font-size:15.5px;font-weight:400;color:var(--ink)}
+.chips button .dot{margin-top:0}
+.chips button[aria-pressed=true]{background:none}
+.chips button[aria-pressed=true] .dot{background:var(--red);border-color:var(--red)}
+.voices{justify-content:flex-start;margin:4px 0 22px}
+.voices .open{color:var(--mute)}
+.voices .open i{background:none!important;border:1.2px dashed var(--ink)}
+.colophon .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;padding-top:26px;padding-bottom:calc(26px + var(--bot));font-size:12px;color:var(--mute)}
+main{padding-bottom:20px}
+.looks button{background:none;border:0;padding:6px 2px;font:inherit;color:var(--mute);cursor:pointer}
+.looks button[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.hero svg text{font-family:var(--ui)}
+
+/* ---- Look 2: Typewriter. Paper ground, a typewriter face throughout, letterspaced capitals, Riso blocks ---- */
+html[data-look=type]{--bg:#F3EEE4;--ink:#1d1b18;--mute:#6f685d;--label:#3a352e;--soft:transparent;--ui:"Courier Prime","Courier New",Courier,monospace;--read:"Courier Prime","Courier New",Courier,monospace;--display:"Courier Prime","Courier New",Courier,monospace}
+html[data-look=type] body{font-size:15px}
+html[data-look=type] h1,html[data-look=type] h2{font-weight:400;text-transform:uppercase;letter-spacing:.2em;line-height:1.3}
+html[data-look=type] h1{font-size:clamp(24px,7vw,34px)}
+html[data-look=type] h2{font-size:clamp(21px,6vw,28px)}
+html[data-look=type] .crumb,html[data-look=type] .heading,html[data-look=type] .field label,html[data-look=type] .meta,html[data-look=type] .who,html[data-look=type] .prev .k,html[data-look=type] .colophon{text-transform:uppercase;letter-spacing:.14em}
+html[data-look=type] .field label{font-size:13px;font-weight:400}
+html[data-look=type] .field label small{text-transform:none;letter-spacing:0}
+html[data-look=type] .in{border-bottom:2px dotted var(--ink);font-size:18px}
+html[data-look=type] .btn{font-weight:700;text-transform:uppercase;letter-spacing:.14em;font-size:15px;background:var(--sky);color:var(--ink)}
+html[data-look=type] .btn.pink{background:var(--sun);color:var(--ink)}
+html[data-look=type] .btn.me-col{background:var(--me);color:var(--me-on,#fff)}
+html[data-look=type] .opt b{font-weight:400;text-transform:uppercase;letter-spacing:.12em}
+html[data-look=type] .txt{font-size:16.5px;line-height:1.65;color:var(--ink)!important}
+html[data-look=type] .who .nm{color:var(--vc)}
+html[data-look=type] .prompt{font-style:normal;font-size:19px}
+html[data-look=type] .item .t{font-weight:400;text-transform:uppercase;letter-spacing:.1em;font-size:16px}
+html[data-look=type] .hl{padding:.04em .2em}
+html[data-look=type] .lede,html[data-look=type] .hero p,html[data-look=type] .sub{font-size:15px;line-height:1.6}
+html[data-look=type] .timer{font-weight:400}
 </style>
 </head>
 <body>
@@ -240,6 +290,7 @@ h2{font-size:clamp(24px,6.4vw,30px);margin:14px 0 6px}
   <button class="me" id="meBtn" type="button"></button>
 </div></header>
 <main><div class="wrap" id="view"><p class="empty">Opening the circle…</p></div></main>
+<footer class="colophon"><div class="wrap"><span>Story Spiral · Medicine Theater</span><span class="looks" role="group" aria-label="Look">Look <button type="button" data-look="swiss">Swiss</button> <button type="button" data-look="type">Typewriter</button></span></div></footer>
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio" preload="none" playsinline></audio>
 <script src="supabase.js"></script>

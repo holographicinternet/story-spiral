@@ -33,6 +33,9 @@ function storyMarks(list) {
   return out;
 }
 const MODES = {corpse: 'Surprise reveal', collective: 'Collective'};
+const LOOKS = ['swiss', 'type'];
+let LOOK = (() => { const q = new URLSearchParams(location.search).get('look'); let l = q; if (!l) { try { l = localStorage.getItem('ss-look'); } catch (e) {} } if (!LOOKS.includes(l)) l = 'swiss'; if (q) { try { localStorage.setItem('ss-look', l); } catch (e) {} } return l; })();
+document.documentElement.dataset.look = LOOK;
 const WINDOWS = [[5, '5 min'], [10, '10 min'], [60, '1 hour'], [720, '12 hours'], [1440, '24 hours']];
 
 let toastT;
@@ -135,6 +138,9 @@ let lastTap = null; document.addEventListener('pointerdown', e => { lastTap = e.
 function confirmBeside(el, text) { if (!el || !el.isConnected) return toast(text); el.parentElement.querySelectorAll(':scope > .ok').forEach(x => x.remove()); el.insertAdjacentHTML('afterend', `<span class="ok" role="status">${esc(text)}</span>`); setTimeout(() => el.parentElement?.querySelector(':scope > .ok')?.remove(), 2300); }
 const go = h => { if (location.hash === h) route(); else location.hash = h; };
 function paintMe() { const n = getName(); $('meBtn').innerHTML = `<i></i>${esc(n || 'Your name')}`; }
+function paintLooks() { document.querySelectorAll('button[data-look]').forEach(b => b.setAttribute('aria-pressed', b.dataset.look === LOOK)); }
+document.querySelectorAll('button[data-look]').forEach(b => b.onclick = () => { LOOK = b.dataset.look; try { localStorage.setItem('ss-look', LOOK); } catch (e) {} document.documentElement.dataset.look = LOOK; paintLooks(); route(); });
+paintLooks();
 $('meBtn').onclick = () => {
   view.insertAdjacentHTML('afterbegin', `<form class="invite" id="nameForm" style="margin-top:16px"><div class="field" style="margin:0 0 10px"><label for="nm">Your name in the circle</label><input class="in" id="nm" maxlength="40" value="${esc(getName())}"></div><div><button class="btn">Save</button></div></form>`);
   $('nameForm').onsubmit = e => { e.preventDefault(); const v = $('nm').value.trim(); if (v) { setName(v); paintMe(); } $('nameForm').remove(); };
@@ -214,14 +220,14 @@ async function circleView(id) {
       <circle cx="${C}" cy="${C}" r="${R + 2}" fill="#F6F5F1"/><text x="${C}" y="${C - 2}" text-anchor="middle" font-size="26" font-weight="500" fill="#171717">${players.length}</text><text x="${C}" y="${C + 18}" text-anchor="middle" font-size="12.5" fill="#6b6b6b">${players.length === 1 ? 'voice' : 'voices'} · passing order ↻</text>${dots}${open}</svg>`;
   };
   const paint = () => {
-    view.innerHTML = `<h2 style="text-align:center">${esc(c.name)}</h2>
-      <div class="gather">${gather()}</div>
+    view.innerHTML = `<h2>${esc(c.name)}</h2>
+      <div class="voices">${players.map(p => `<span><i class="disc lg" style="background:${p.color}"></i>${esc(p.name)}${p.user_id === api.uid() ? ' <span style="color:var(--mute)">(you)</span>' : ''}</span>`).join('')}<span class="open"><i class="disc lg"></i>next seat open</span></div>
       <div class="invite"><span class="k">Invite people in. They take the next open seat, which sets the passing order.</span><code>${esc(inviteUrl(c))}</code><div><button class="link small" id="inv" type="button">Share the invite</button></div></div>
       <div class="heading"><span>Stories</span></div>
       <div id="stories">${stories.length ? stories.map(s => { const ts = turnState(s, players); return `<a class="item" href="#/s/${s.id}"><span class="t">${esc(s.title)}</span>${stateHtml(ts, s)}<span class="m">${MODES[s.mode]} · ${s.turn_count} ${s.turn_count === 1 ? 'section' : 'sections'}</span></a>`; }).join('') : '<p class="empty">No stories yet. Start one, then pass it on.</p>'}</div>
       <div class="row" style="margin-top:18px"><a class="btn me-col" href="#/c/${id}/new">Start a story</a></div>`;
     $('inv').onclick = () => share(c.name, `Join our Medicine Theater circle “${c.name}”`, inviteUrl(c));
-    $('seatInv').onclick = e => { e.preventDefault(); lastTap = $('inv'); share(c.name, `Join our Medicine Theater circle “${c.name}”`, inviteUrl(c)); };
+
   };
   cleanup.push(() => { audio.pause(); Ambient.stop(1); });
   paint();
@@ -239,10 +245,10 @@ function newStoryView(circleId) {
     <form id="f" style="margin-top:18px">
       <div class="field"><label for="tt">Title</label><input class="in" id="tt" required maxlength="120" placeholder="The river that appeared"></div>
       <div class="field"><label for="pr">Where it begins <small>· optional: a first line, a landscape, a question</small></label><input class="in" id="pr" maxlength="300" placeholder="A mysterious river appeared in the town…"></div>
-      <div class="field"><label>How it’s played</label><div class="cards" id="mode">
-        <button type="button" class="card" data-v="collective" aria-pressed="true">${modeArt('collective')}Collective<small>Everyone follows the whole spiral as it grows.</small></button>
-        <button type="button" class="card" data-v="corpse" aria-pressed="false">${modeArt('corpse')}Surprise reveal<small>Each voice hears only the part before theirs. All is revealed at the end.</small></button></div></div>
-      <div class="field"><label>Time for each turn</label><div class="chips" id="win">${WINDOWS.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === win}">${l}</button>`).join('')}</div>
+      <div class="field"><label>How it’s played</label><div class="opts" id="mode">
+        <button type="button" class="opt" data-v="collective" aria-pressed="true"><i class="dot"></i><span><b>Collective</b><small>Everyone follows the whole spiral as it grows.</small></span></button>
+        <button type="button" class="opt" data-v="corpse" aria-pressed="false"><i class="dot"></i><span><b>Surprise reveal</b><small>Each voice hears only the part before theirs. All is revealed at the end.</small></span></button></div></div>
+      <div class="field"><label>Time for each turn</label><div class="chips" id="win">${WINDOWS.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${v === win}"><i class="dot"></i>${l}</button>`).join('')}</div>
         <small>If it runs out, anyone in the circle can catch the story. After twice as long, the wind carries it on.</small></div>
       <div class="field"><label for="mt">Length <small>· leave empty to keep going round</small></label><input class="in" id="mt" type="number" min="2" max="200" inputmode="numeric" placeholder="Number of turns"></div>
       <p class="note">Each recording is 30 seconds to 3 minutes. You begin the story.</p>
@@ -292,7 +298,7 @@ async function storyView(id) {
       if (!s) { rows.push(`<div class="sec hidden"><div class="who"><i class="disc ring"></i><span class="m">Section ${n}</span></div><div class="txt">Hidden until the story is complete.</div></div>`); continue; }
       const c = colorOf(s);
       if (s.kind === 'wind') { rows.push(`<div class="sec wind"><div class="who"><i class="disc" style="background:${c}"></i>${esc(s.name || '')} <span class="m">· the turn went untaken</span></div><div class="txt">The wind passed through.</div></div>`); continue; }
-      rows.push(`<div class="sec" data-id="${s.id}"><div class="who">${s.audio_path ? `<button class="pbtn" data-play="${s.id}" style="background:${c};color:${onOf(c)}" aria-label="Listen to ${esc(s.name || 'this part')}">${playIcon(onOf(c))}</button>` : `<i class="disc lg" style="background:${c}"></i>`}<span>${esc(s.name || '')}</span><span class="m">${s.duration ? fmt(s.duration) : 'written'}${s.caught ? ' · caught it' : ''}</span></div>
+      rows.push(`<div class="sec" data-id="${s.id}" style="--vc:${inkOf(c)}"><div class="who">${s.audio_path ? `<button class="pbtn" data-play="${s.id}" style="background:${c};color:${onOf(c)}" aria-label="Listen to ${esc(s.name || 'this part')}">${playIcon(onOf(c))}</button>` : `<i class="disc lg" style="background:${c}"></i>`}<span class="nm">${esc(s.name || '')}</span><span class="m">${s.duration ? fmt(s.duration) : 'written'}${s.caught ? ' · caught it' : ''}</span></div>
         <p class="txt" style="color:${inkOf(c)}">${s.transcript ? sectionText(s, marks.get(s.id)) : '<span style="color:var(--mute);font-style:italic">(voice only)</span>'}</p>
         ${s.user_id === api.uid() ? `<button class="link small fix" data-edit="${s.id}">Fix my words</button>` : ''}</div>`);
     }
@@ -579,8 +585,9 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   const ctx = cv.getContext('2d'), F = 17;
   const colorOf = s => (players.find(p => p.seat === s.seat) || {}).color || '#999';
   const meas = document.createElement('canvas').getContext('2d');
-  const font = px => `400 ${px}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the spiral sets its words in a sans
-  const serif = px => `${px}px "Instrument Serif", Georgia, serif`;
+  const TYPE = LOOK === 'type';
+  const font = px => TYPE ? `400 ${px}px "Courier Prime", "Courier New", monospace` : `400 ${px}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the spiral sets its words in a sans (or the typewriter face)
+  const serif = px => TYPE ? `400 ${px * .8}px "Courier Prime", "Courier New", monospace` : `${px}px "Instrument Serif", Georgia, serif`;
   let items = [], xc = 0, W = 0, H = 0, zf = 1, cur = -1, dpr = 1;
   marksBy = marksBy || storyMarks(secs);
   function build() {
@@ -788,7 +795,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   }
   requestAnimationFrame(tick); own.push(() => { alive = false; });
   const ro = new ResizeObserver(resize); ro.observe(cv); own.push(() => ro.disconnect());
-  if (document.fonts) document.fonts.ready.then(() => { if (alive) build(); });
+  if (document.fonts) { document.fonts.load(font(F)).then(() => { if (alive) build(); }).catch(() => {}); document.fonts.ready.then(() => { if (alive) build(); }); }
   resize(); build(); paintPlay();
   const dispose = () => own.forEach(f => { try { f(); } catch (e) {} });
   cleanup.push(dispose);
