@@ -428,7 +428,7 @@ function wireFinished(st, secs, players, listening, repaint) {
 
 // The whole recording: every voice in order, joined with a short breath between, as one MP3.
 let lameP = null;
-const loadLame = () => lameP || (lameP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'lamejs.js'; sc.onload = () => res(window.lamejs); sc.onerror = () => { lameP = null; rej(new Error('Couldn’t load the encoder')); }; document.head.appendChild(sc); }));
+const loadLame = () => lameP || (lameP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'lamejs.js?v=1'; sc.onload = () => res(window.lamejs); sc.onerror = () => { lameP = null; rej(new Error('Couldn’t load the encoder')); }; document.head.appendChild(sc); }));
 async function downloadAudio(st, secs, btn) {
   if (btn._file) return saveFile(btn._file, btn);
   if (btn._busy) return; btn._busy = true;
