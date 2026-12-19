@@ -90,6 +90,7 @@ function supabaseApi() {
     tick: async story => ok(await sb.rpc('tick_story', {p_story: story})),
     endStory: async story => ok(await sb.rpc('end_story', {p_story: story})),
     setPublic: async (story, on) => ok(await sb.rpc('set_story_public', {p_story: story, p_on: on})),
+    invitePreview: async (code, story) => ok(await sb.rpc('invite_preview', {p_code: code, p_story: story})),
     setHidden: async (story, on) => ok(await sb.rpc('set_story_hidden', {p_story: story, p_on: on})),
     finished: async () => ok(await sb.from('stories').select('*').eq('status', 'ended').order('updated_at', {ascending: false})),
     updateTranscript: async (sec, text) => ok(await sb.rpc('update_transcript', {p_section: sec, p_transcript: text})),
@@ -145,7 +146,7 @@ async function route() {
   const h = location.hash.replace(/^#\/?/, '');
   const [a, b, c] = h.split('/');
   try {
-    if (a === 'join' && b) return joinView(b);
+    if (a === 'join' && b) return joinView(b, c);
     if (a === 'new') return newCircleView();
     if (a === 'c' && b && c === 'new') return newStoryView(b);
     if (a === 'c' && b) return circleView(b);
@@ -252,19 +253,31 @@ function newCircleView() {
     try { const c = await api.createCircle($('cn').value.trim(), name); go('#/c/' + c.id); } catch (er) { $('er').textContent = errText(er); }
   };
 }
-function joinView(code) {
+// An invite link: #/join/<code> for a circle, or #/join/<code>/<story> to join and go straight into that story.
+async function joinView(code, storyId) {
   try { code = decodeURIComponent(code); } catch (e) {}
   code = (code.toLowerCase().match(/[0-9a-f]{10}/) || [code.toLowerCase().replace(/[^a-z0-9]/g, '')])[0];   // invite codes are 10 characters; ignore anything pasted onto them
+  let pv = null; try { pv = api.invitePreview ? await api.invitePreview(code, storyId || null) : null; } catch (e) {}
+  const voices = pv?.voices?.length ? pv.voices.slice(0, 6).map(esc).join(', ') + (pv.voices.length > 6 ? '…' : '') : '';
+  const story = pv?.story;
   view.innerHTML = `<div style="padding-top:18px"><img src="key-mark.png" width="92" height="52" alt=""></div>
-    <h2>You’re invited into a circle</h2><p class="sub">A story is being passed around. Join, and when it comes round to you, carry it on.</p>
+    ${story ? `<h2>You’re invited to carry on “${esc(story)}”</h2>
+      <p class="sub">A story is being passed around the circle${pv.circle ? ` “${esc(pv.circle)}”` : ''}${voices ? ` (${voices})` : ''}. Join with your name, listen to where it’s got to, then add your voice when it comes round to you.</p>`
+    : `<h2>You’re invited into a circle${pv?.circle ? `: “${esc(pv.circle)}”` : ''}</h2><p class="sub">${voices ? `With ${voices}. ` : ''}A story is passed around the circle. Join, and when it comes round to you, carry it on.</p>`}
     <form id="f"><div class="field"><label for="pn">Your name in the circle</label><input class="in" id="pn" required maxlength="40" value="${esc(getName())}" autocomplete="nickname"></div>
-    <p class="err" id="er"></p><button class="btn pink">Join the circle</button></form>`;
+    <p class="err" id="er"></p><button class="btn pink">${story ? 'Join and listen' : 'Join the circle'}</button></form>`;
   $('f').onsubmit = async e => {
     e.preventDefault(); const name = $('pn').value.trim(); setName(name); paintMe();
-    try { const id = await api.joinCircle(code, name); go('#/c/' + id); } catch (er) { $('er').textContent = errText(er); }
+    try { const id = await api.joinCircle(code, name); go(story ? '#/s/' + storyId : '#/c/' + id); } catch (er) { $('er').textContent = errText(er); }
   };
 }
-const inviteUrl = c => `${location.origin}${location.pathname}${location.search}#/join/${c.invite_code}`;
+const inviteUrl = (c, storyId) => `${location.origin}${location.pathname}${location.search}#/join/${c.invite_code}${storyId ? '/' + storyId : ''}`;
+// invite someone into the circle and straight into this story
+async function inviteToStory(st, players) {
+  const c = await api.circle(st.circle_id); if (!c) return;
+  const me = (players || []).find(p => p.user_id === api.uid());
+  share(st.title, `${me?.name ? me.name + ' invites you' : 'You’re invited'} to carry on “${st.title}”, a story passed around our circle. Listen to where it’s got to, then add your voice:`, inviteUrl(c, st.id));
+}
 async function share(title, text, url) {
   // the words go with the link, so a message reads e.g. "It's your turn in “The river” …" and not just a bare title
   if (navigator.share) { try { await navigator.share(text ? {text: text + ' ', url} : {title, url}); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -380,7 +393,7 @@ async function storyView(id, listenOnly) {
       ${listening ? '' : '<div class="strip" id="banner"></div>'}
         <div class="stagewrap"><div class="stage"><canvas id="spiral" aria-label="The story as a spiral. Turn around the centre to travel through it; let go and it plays on. Tap to play or stop."></canvas></div><div class="controls" id="ctl"></div></div>
         <div class="transcript"><div id="secs">${rows.join('')}</div>
-          ${st.status === 'ended' ? finishedHtml(st, listening) : `<div class="row" style="margin:24px 0">${st.created_by === api.uid() ? '<button class="link" id="endBtn">End the story</button>' : ''}<button class="link" id="linkBtn">Share this story’s link</button></div>`}</div>
+          ${st.status === 'ended' ? finishedHtml(st, listening) : `<div class="row" style="margin:24px 0">${st.created_by === api.uid() ? '<button class="link" id="endBtn">End the story</button>' : ''}<button class="link" id="storyInv">Invite someone to this story</button><button class="link" id="linkBtn">Share with the circle</button></div>`}</div>
       </div>`;
     bannerKey = ''; paintBanner();
     view.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { const s = secs.find(x => x.id === b.dataset.play); spiral?.jumpTo(s); playSection(s, 0, b); });
@@ -388,6 +401,7 @@ async function storyView(id, listenOnly) {
     $('secs').addEventListener('click', e => { const w = e.target.closest('.w'); if (!w || !spiral) return; const sec = w.closest('.sec'); spiral.seek(sec.dataset.id, +w.dataset.i); });
     if ($('endBtn')) $('endBtn').onclick = async () => { if (!confirm('End this story for everyone? The whole spiral will be revealed.')) return; try { await api.endStory(id); narrate(id, true); } catch (e) { toast(errText(e)); } };
     if (st.status === 'ended') wireFinished(st, secs, players, listening, () => paint());
+    if ($('storyInv')) $('storyInv').onclick = () => inviteToStory(st, players);
     if ($('linkBtn')) $('linkBtn').onclick = () => share(st.title, `“${st.title}” in our Medicine Theater circle`, `${location.origin}${location.pathname}${location.search}#/s/${id}`);
     if (spiral?.dispose) spiral.dispose();
     spiral = makeSpiral($('spiral'), st, secs, players, $('ctl'), $('secs'), marks);
@@ -410,7 +424,7 @@ async function storyView(id, listenOnly) {
     else html = `${disc(ts.holder?.color || 'var(--ink)')}<b>With ${esc(ts.holder?.name || 'someone')}</b><span class="clock">${clockText()}</span><span class="act"><button class="link" id="nudge">Nudge ${esc(ts.holder?.name || '')}</button></span>`;
     b.innerHTML = html;
     if ($('goTurn')) $('goTurn').onclick = () => go('#/s/' + id + '/turn');
-    if ($('inviteBtn')) $('inviteBtn').onclick = async () => { const c = await api.circle(st.circle_id); if (c) share(c.name, `Join our Medicine Theater circle “${c.name}” and carry the story on`, inviteUrl(c)); };
+    if ($('inviteBtn')) $('inviteBtn').onclick = () => inviteToStory(st, players);
     if ($('nudge')) $('nudge').onclick = () => share(st.title, `It’s your turn in “${st.title}”. Listen to where it’s got to, then carry it on:`, `${location.origin}${location.pathname}${location.search}#/s/${id}`);
   };
   let lastKind = turnState(st, players).kind;
@@ -754,7 +768,7 @@ async function turnView(id) {
         <h2 style="margin:0">It’s on its way</h2>
         <p class="status">${s2.status === 'ended' ? 'That was the last turn. The whole story is revealed.' : players.length < 2 ? 'There’s no one else in the circle yet. It will pass to whoever joins next.' : `Passed to ${esc(nxt?.name || 'the next voice')}. Let them know it’s come round.`}</p>
         <div class="row" style="justify-content:center">${s2.status === 'ended' ? '' : players.length < 2 ? '<button class="btn" id="invite2">Invite someone</button>' : `<button class="btn" id="tell" style="background:${nc};color:${onOf(nc)}">Tell ${esc(nxt?.name || 'them')}</button>`}<a class="link" href="#/s/${id}">Back to the story</a></div></div>`;
-      if ($('invite2')) $('invite2').onclick = async () => { const c = await api.circle(st.circle_id); if (c) share(c.name, `Join our Medicine Theater circle “${c.name}” and carry the story on`, inviteUrl(c)); };
+      if ($('invite2')) $('invite2').onclick = () => inviteToStory(st, players);
       if ($('tell')) $('tell').onclick = () => share(st.title, `It’s your turn in “${st.title}”. Listen to where it’s got to, then carry it on:`, `${location.origin}${location.pathname}${location.search}#/s/${id}`);
     } catch (e) { $('er').textContent = errText(e); $('pass').disabled = false; }
   }
