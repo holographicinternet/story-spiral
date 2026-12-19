@@ -436,6 +436,21 @@ html[data-look=pervette] .item{grid-template-columns:1fr!important}
 html[data-look=pervette] .item > *{grid-column:1!important;justify-self:start!important;text-align:left}
 html[data-look=pervette] .item .state{border-left:0;padding-left:0;justify-self:start;grid-row:3}
 html[data-look=pervette] .item .m{grid-row:2}
+/* Pervette's small objects: cut-outs from Mark's sheets, only in this look */
+html[data-look=pervette] .pvobj,html[data-look=pervette] .rec::after,html[data-look=pervette] .strip::after,html[data-look=pervette] .invite::after,html[data-look=pervette] .keep::after,html[data-look=pervette] .colophon .wrap::before,html[data-look=pervette] .fix::before{content:"";pointer-events:none;background:center/contain no-repeat}
+html[data-look=pervette] .rec{position:relative}
+html[data-look=pervette] .rec::after{position:absolute;right:-6px;top:14px;width:80px;height:54px;background-image:url(pv/cassette.png);transform:rotate(-9deg)}
+html[data-look=pervette] .strip{position:relative}
+html[data-look=pervette] .strip:has(#goTurn)::after{position:absolute;right:6px;top:-40px;width:64px;height:50px;background-image:url(pv/telephone.png);transform:rotate(6deg)}
+html[data-look=pervette] .strip:has(#nudge)::after{position:absolute;right:4px;top:-46px;width:38px;height:48px;background-image:url(pv/handset.png);transform:rotate(-14deg)}
+html[data-look=pervette] .invite{position:relative;padding-right:80px}
+html[data-look=pervette] .invite::after{position:absolute;right:0;bottom:8px;width:76px;height:64px;background-image:url(pv/chain.png);transform:rotate(-18deg)}
+html[data-look=pervette] .keep{position:relative}
+html[data-look=pervette] .keep::after{position:absolute;right:0;top:10px;width:84px;height:72px;background-image:url(pv/lips.png);transform:rotate(-6deg)}
+html[data-look=pervette] .colophon .wrap{position:relative}
+html[data-look=pervette] .colophon .wrap::before{display:block;width:58px;height:58px;background-image:url(pv/typewriter.png);flex-basis:100%;max-width:58px;margin-bottom:2px}
+html[data-look=pervette] .fix{display:inline-flex;align-items:center;gap:6px}
+html[data-look=pervette] .fix::before{width:12px;height:22px;background-image:url(pv/pen.png);transform:rotate(28deg)}
 </style>
 </head>
 <body>
@@ -448,9 +463,9 @@ html[data-look=pervette] .item .m{grid-row:2}
 <div class="toast" id="toast" role="status"></div>
 <audio id="audio" preload="none" playsinline></audio>
 <script src="supabase.js"></script>
-<script src="glyphs.js?v=1797667148"></script>
-<script src="mock.js?v=1797667148"></script>
-<script src="ambient.js?v=1797667148"></script>
-<script src="app.js?v=1797667148"></script>
+<script src="glyphs.js?v=1797667524"></script>
+<script src="mock.js?v=1797667524"></script>
+<script src="ambient.js?v=1797667524"></script>
+<script src="app.js?v=1797667524"></script>
 </body>
 </html>
