@@ -24,15 +24,34 @@ const PALE = {'#65e849': '#9BDDAE', '#009e49': '#9BDDAE', '#62a8e5': '#A6D9F2', 
 const pale = b => PALE[String(b || '').toLowerCase()] || b;
 const lum = h => { const n = parseInt(String(h).slice(1), 16); return ((n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114) / 255; };
 const gcol = g => { const c = (GLYPHS[g] || GLYPHS.theme).c; return lum(c) > .62 ? '#171717' : c; };   // a glyph on a pale fill
-// Keywords are marked on first mention in the story; later mentions get only a fine line.
-function storyMarks(list) {
-  const seen = new Set(), out = new Map();
-  [...list].sort((a, b) => a.n - b.n).forEach(s => {
-    const toks = tokens(s.transcript || '');
-    out.set(s.id, autoMarks(toks).map((mk, i) => { if (!mk) return null; const k = toks[i].n; if (seen.has(k)) return {...mk, again: true}; seen.add(k); return mk; }));
-  });
+// Highlights are the story's own threads, found by the narrator: characters (pink), places (blue), objects (green),
+// themes (yellow). First mention gets a fill and its symbol; when a thread comes back it gets a fine line.
+const KIND = {character: ['#FF48B0', 'person'], place: ['#62A8E5', 'mountain'], object: ['#65E849', 'key'], theme: ['#FFE800', 'star']};
+const sing = w => w.replace(/(?<=\w{3})(es|s)$/, '');
+function threadMarks(toks, threads, seen) {
+  const pats = [];
+  (threads || []).forEach(t => (t.terms || []).forEach(term => { const ws = tokens(String(term)).map(x => sing(x.n)).filter(Boolean); if (ws.length) pats.push({t, ws}); }));
+  pats.sort((a, b) => b.ws.length - a.ws.length);
+  const out = toks.map(() => null);
+  for (let i = 0; i < toks.length; i++) {
+    const p = pats.find(p => p.ws.every((w, j) => toks[i + j] && sing(toks[i + j].n) === w)); if (!p) continue;
+    const [band, g0] = KIND[p.t.kind] || KIND.theme, g = GLYPHS[p.t.glyph] ? p.t.glyph : g0, key = String(p.t.label).toLowerCase(), again = seen.has(key);
+    seen.add(key);
+    p.ws.forEach((_, j) => { out[i + j] = {g, band, again, lead: j === 0}; });
+    i += p.ws.length - 1;
+  }
   return out;
 }
+// whole: the story-level threads (Collective, or a Surprise reveal that has ended); otherwise each passage's own
+function storyMarks(list, whole) {
+  const seen = new Set(), out = new Map();
+  [...list].sort((a, b) => a.n - b.n).forEach(s => out.set(s.id, threadMarks(tokens(s.transcript || ''), whole || s.threads, seen)));
+  return out;
+}
+const wholeOf = st => (st.mode === 'collective' || st.status === 'ended') ? st.threads : null;
+// ask the narrator to catch up (quietly; it's only notes)
+const narrating = new Set();
+function narrate(storyId, force) { const k = storyId + (force ? '!' : ''); if (narrating.has(k) || !api.narrate) return; narrating.add(k); api.narrate(storyId, force).then(r => { if (!r?.skipped) document.dispatchEvent(new CustomEvent('narrated', {detail: storyId})); }).catch(() => {}).finally(() => setTimeout(() => narrating.delete(k), 4000)); }
 const MODES = {corpse: 'Surprise reveal', collective: 'Collective'};
 const LOOKS = ['swiss', 'type'];
 let LOOK = (() => { const q = new URLSearchParams(location.search).get('look'); let l = q; if (!l) { try { l = localStorage.getItem('ss-look'); } catch (e) {} } if (!LOOKS.includes(l)) l = 'swiss'; if (q) { try { localStorage.setItem('ss-look', l); } catch (e) {} } return l; })();
@@ -73,6 +92,7 @@ function supabaseApi() {
     updateTranscript: async (sec, text) => ok(await sb.rpc('update_transcript', {p_section: sec, p_transcript: text})),
     async upload(path, blob, type) { ok(await sb.storage.from('sections').upload(path, blob, {contentType: type, upsert: false})); },
     async audioUrl(path) { const r = await sb.storage.from('sections').createSignedUrl(path, 3600); if (r.error) throw r.error; return r.data.signedUrl; },
+    async narrate(story, force) { const r = await sb.functions.invoke('narrate', {body: {story, force: !!force}}); if (r.error) throw r.error; return r.data; },
     async transcribe(path) {
       const r = await sb.functions.invoke('transcribe', {body: {path}});
       if (r.error) { let msg = r.error.message; try { const b = await r.error.context.json(); msg = b.error || msg; } catch (e) {} throw new Error(msg); }
@@ -280,10 +300,10 @@ function newStoryView(circleId) {
 // Words are spans (for following along and tapping to listen). First mentions of a keyword get a pale
 // fill with its symbol, kept on one line with the word; later mentions get a fine line in that colour.
 function sectionText(s, marks) {
-  const toks = tokens(s.transcript || ''); marks = marks || autoMarks(toks);
+  const toks = tokens(s.transcript || ''); marks = marks || [];
   return toks.map((tk, i) => {
     const mk = marks[i];
-    if (mk && !mk.again) return `<span class="w hl" data-i="${i}" style="background:${pale(mk.band)}">${glyphSVG(mk.g, gcol(mk.g))}${esc(tk.raw)}</span>`;
+    if (mk && !mk.again) return `<span class="w hl" data-i="${i}" style="background:${pale(mk.band)}">${mk.lead !== false ? glyphSVG(mk.g, gcol(mk.g)) : ''}${esc(tk.raw)}</span>`;
     if (mk) return `<span class="w again" data-i="${i}" style="text-decoration-color:${mk.band}">${esc(tk.raw)}</span>`;
     return `<span class="w" data-i="${i}">${esc(tk.raw)}</span>`;
   }).join(' ');
@@ -302,8 +322,13 @@ async function storyView(id) {
   let spiral = null;
   const paint = () => {
     setMe(players);
-    const marks = storyMarks(secs);
+    const whole = st.mode === 'collective' || st.status === 'ended';
+    const marks = storyMarks(secs, wholeOf(st));
     const rows = [];
+    const lastSeen = [...secs].reverse().find(x => x.kind === 'voice' && x.transcript);
+    if (whole && st.summary) rows.push(`<div class="sofar"><div class="k">So far</div><p>${esc(st.summary)}</p></div>`);
+    else if (!whole && lastSeen?.gist) rows.push(`<div class="sofar"><div class="k">The last passage</div><p>${esc(lastSeen.gist)}</p></div>`);
+    if (lastSeen && (whole ? st.narrated_n !== st.turn_count : !lastSeen.gist)) narrate(id);
     if (st.prompt) rows.push(`<div class="sec"><div class="who" style="color:var(--mute);font-weight:400">Where it begins</div><div class="prompt">${esc(st.prompt)}</div></div>`);
     for (let n = 1; n <= st.turn_count; n++) {
       const s = secs.find(x => x.n === n);
@@ -326,7 +351,7 @@ async function storyView(id) {
     view.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { const s = secs.find(x => x.id === b.dataset.play); spiral?.jumpTo(s); playSection(s, 0, b); });
     view.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editWords(secs.find(s => s.id === b.dataset.edit)));
     $('secs').addEventListener('click', e => { const w = e.target.closest('.w'); if (!w || !spiral) return; const sec = w.closest('.sec'); spiral.seek(sec.dataset.id, +w.dataset.i); });
-    if ($('endBtn')) $('endBtn').onclick = async () => { if (!confirm('End this story for everyone? The whole spiral will be revealed.')) return; try { await api.endStory(id); } catch (e) { toast(errText(e)); } };
+    if ($('endBtn')) $('endBtn').onclick = async () => { if (!confirm('End this story for everyone? The whole spiral will be revealed.')) return; try { await api.endStory(id); narrate(id, true); } catch (e) { toast(errText(e)); } };
     $('linkBtn').onclick = () => share(st.title, `“${st.title}” in our Medicine Theater circle`, `${location.origin}${location.pathname}${location.search}#/s/${id}`);
     if (spiral?.dispose) spiral.dispose();
     spiral = makeSpiral($('spiral'), st, secs, players, $('ctl'), $('secs'), marks);
@@ -364,6 +389,8 @@ async function storyView(id) {
   every(1000, () => { const k = turnState(st, players).kind; if (k !== lastKind) { lastKind = k; paint(); } else paintBanner(); });
   every(20000, async () => { try { await api.tick(id); } catch (e) {} });
   cleanup.push(api.watch([['stories', `id=eq.${id}`], ['sections', `story_id=eq.${id}`]], refresh));
+  const onNarrated = e => { if (e.detail === id) refresh(); };   // the narrator's notes arrived
+  document.addEventListener('narrated', onNarrated); cleanup.push(() => document.removeEventListener('narrated', onNarrated));
 }
 function notifyTurn(st) {
   document.title = '● Your turn · Story Spiral';
@@ -375,7 +402,7 @@ function editWords(s) {
   const el = view.querySelector(`[data-edit="${s.id}"]`).closest('.sec');
   el.innerHTML = `<div class="field"><label for="ew">Your words</label><textarea class="words" id="ew">${esc(s.transcript || '')}</textarea></div><div class="row"><button class="btn me-col" id="ewSave">Save</button><button class="link" id="ewX">Cancel</button></div>`;
   $('ewX').onclick = route;
-  $('ewSave').onclick = async () => { try { await api.updateTranscript(s.id, $('ew').value); toast('Saved'); route(); } catch (e) { toast(errText(e)); } };
+  $('ewSave').onclick = async () => { try { await api.updateTranscript(s.id, $('ew').value); narrate(s.story_id, true); toast('Saved'); route(); } catch (e) { toast(errText(e)); } };
 }
 
 /* ---------------- playback ---------------- */
@@ -417,9 +444,12 @@ async function turnView(id) {
   const me = players.find(p => p.user_id === api.uid()), myC = me?.color || '#171717';
   const pc = prev ? (players.find(p => p.seat === prev.seat) || {}).color || '#171717' : null;
   setCrumb('#/s/' + id, '← ' + st.title);
+  const whole = st.mode === 'collective';
+  const before = prev ? (whole ? st.summary_prev : null) : null;
   view.innerHTML = `<h2>${esc(st.title)}</h2>
     ${ts.kind === 'open' ? `<p class="sub">You’re catching it from ${esc(ts.holder?.name || 'someone')}.</p>` : ''}
-    ${prev ? `<div class="prev"><div class="k">${prev.audio_path ? `<button class="pbtn" id="prevPlay" style="background:${pc};color:${onOf(pc)}" aria-label="Listen to ${esc(prev.name || 'the last voice')}">${PLAY}</button>` : `<i class="disc lg" style="background:${pc}"></i>`}Where ${esc(prev.name || 'the last voice')} left it</div><p class="txt" style="color:${inkOf(pc)}">${prev.transcript ? sectionText(prev) : '<i>(voice only)</i>'}</p></div>`
+    ${before ? `<div class="sofar"><div class="k">Previously</div><p>${esc(before)}</p></div>` : ''}
+    ${prev ? `<div class="prev"><div class="k">${prev.audio_path ? `<button class="pbtn" id="prevPlay" style="background:${pc};color:${onOf(pc)}" aria-label="Listen to ${esc(prev.name || 'the last voice')}">${PLAY}</button>` : `<i class="disc lg" style="background:${pc}"></i>`}Where ${esc(prev.name || 'the last voice')} left it</div><p class="txt" style="color:${inkOf(pc)}">${prev.transcript ? sectionText(prev, storyMarks([prev], whole ? st.threads : null).get(prev.id)) : '<i>(voice only)</i>'}</p>${!whole && prev.gist ? `<p class="gist">${esc(prev.gist)}</p>` : ''}</div>`
       : st.prompt ? `<div class="prev"><div class="k">Where it begins</div><div class="prompt" style="margin:0">${esc(st.prompt)}</div></div>` : `<div class="prev"><div class="k">You begin the story.</div><div class="prompt" style="margin:0">Start from the middle, if that’s where it finds you.</div></div>`}
     <div id="stage"></div>`;
   if ($('prevPlay')) $('prevPlay').onclick = () => playSection(prev, 0, $('prevPlay'));
@@ -485,7 +515,7 @@ async function turnView(id) {
     const url = blob && !writing ? URL.createObjectURL(blob) : null;
     stage.innerHTML = `${url ? `<div class="player"><button class="pbtn" id="rvPlay" style="background:${myC};color:${onOf(myC)}" aria-label="Play your recording">${PLAY}</button><input type="range" id="rvSeek" min="0" max="1000" value="0" aria-label="Position in your recording"><span class="tm" id="rvTm">0:00</span><audio id="rvA" src="${url}" preload="metadata"></audio></div>` : ''}
       <div class="field"><label for="tx">${writing ? 'Your part' : 'Your words'} <small id="txs">${writing ? '' : '· Transcribing…'}</small></label><textarea class="words" id="tx" placeholder="${writing ? 'Carry the story on…' : ''}"></textarea></div>
-      ${writing ? '' : '<p class="note">Your recording is sent to OpenAI to be written out. Fix anything before you pass it on.</p>'}
+      ${writing ? '' : '<p class="note">Your recording is sent to OpenAI to be written out, and the story’s words are used to keep its short “So far” notes. Fix anything before you pass it on.</p>'}
       <p class="err" id="er"></p>
       <div class="row"><button class="btn me-col" id="pass">Pass it on</button><button class="link" id="again">Record again</button></div>`;
     if (url) {
@@ -520,6 +550,7 @@ async function turnView(id) {
     $('pass').disabled = true;
     try {
       await api.submit(id, path, path ? Math.round(dur * 10) / 10 : null, $('tx').value, segments);
+      narrate(id, true);
       const s2 = await api.story(id), nxt = players.find(p => p.seat === s2.turn_seat);
       const nc = nxt?.color || '#171717';
       stage.innerHTML = `<div class="done"><svg viewBox="0 0 24 24" aria-hidden="true">${(GLYPHS.bird || GLYPHS.spiral).d.replace(/"C"/g, `"${nc}"`)}</svg>
@@ -608,7 +639,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
   const font = px => TYPE ? `400 ${px}px "Courier Prime", "Courier New", monospace` : `400 ${px}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the spiral sets its words in a sans (or the typewriter face)
   const serif = px => TYPE ? `400 ${px * .8}px "Courier Prime", "Courier New", monospace` : `400 ${px * .74}px Inter, "Helvetica Neue", Helvetica, Arial, sans-serif`;   // the centre word in the spiral's own face
   let items = [], xc = 0, W = 0, H = 0, zf = 1, cur = -1, dpr = 1;
-  marksBy = marksBy || storyMarks(secs);
+  marksBy = marksBy || storyMarks(secs, wholeOf(st));
   function build() {
     meas.font = font(F); const sp = meas.measureText(' ').width;
     items = []; let x = 0;
@@ -623,7 +654,7 @@ function makeSpiral(cv, st, secs, players, ctl, list, marksBy) {
       const times = wordTimes(s, toks);
       toks.forEach((tk, i) => {
         const mk = marks[i] && !marks[i].again ? marks[i] : null;
-        if (mk) { const gw = F * .9; items.push({kind: 'g', s, g: mk.g, band: pale(mk.band), w: gw, x: x + 3 + gw / 2}); x += gw + 5; }
+        if (mk && mk.lead !== false && true) { const gw = F * .9; items.push({kind: 'g', s, g: mk.g, band: pale(mk.band), w: gw, x: x + 3 + gw / 2}); x += gw + 5; }
         let w = 0; const ch = [...tk.raw].map(c => { const cw = meas.measureText(c).width; const r = [c, w + cw / 2]; w += cw; return r; });
         items.push({kind: 'w', s, i, t: tk.raw, ch, time: times[i], w, x: x + w / 2, col, ink: inkOf(col), band: mk ? pale(mk.band) : null});
         x += w + sp;

@@ -73,6 +73,20 @@ window.mockApi = () => {
     async updateTranscript(secId, text) { const db = load(); const s = db.sections.find(x => x.id === secId && x.user_id === uid); if (!s) throw new Error('Only your own section'); s.transcript = text.trim() || null; save(db); },
     async upload(path, blob) { const url = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); }); const db = load(); db.audio[path] = url; save(db); },
     async audioUrl(path) { return load().audio[path]; },
+    // stand-in narrator: recurring longer words become threads; first and last sentences make the notes
+    async narrate(sid) {
+      await new Promise(r => setTimeout(r, 300)); const db = load(); const st = db.stories.find(x => x.id === sid); if (!st) return;
+      const vs = db.sections.filter(x => x.story_id === sid && x.kind === 'voice' && x.transcript).sort((a, b) => a.n - b.n); if (!vs.length) return;
+      const first = t => (String(t).match(/[^.!?]+[.!?]?/) || [''])[0].trim();
+      const words = s => (s.transcript.toLowerCase().match(/[a-z’']{5,}/g) || []);
+      const count = {}; vs.forEach(s => new Set(words(s)).forEach(w => count[w] = (count[w] || 0) + 1));
+      const kinds = ['character', 'place', 'object', 'theme'], glyphs = ['person', 'mountain', 'key', 'star'];
+      const threads = Object.entries(count).filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([w], i) => ({label: w, kind: kinds[i % 4], terms: [w], glyph: glyphs[i % 4]}));
+      const last = vs[vs.length - 1], lastW = [...new Set(words(last))].slice(0, 3).map((w, i) => ({label: w, kind: kinds[i % 4], terms: [w], glyph: glyphs[i % 4]}));
+      vs.forEach(s => s.gist = first(s.transcript)); last.threads = lastW;
+      if (st.mode === 'collective' || st.status === 'ended') { st.summary = vs.map(s => first(s.transcript)).slice(0, 3).join(' '); st.summary_prev = vs.length > 1 ? first(vs[vs.length - 2].transcript) : null; st.threads = threads; st.narrated_n = st.turn_count; }
+      save(db);
+    },
     async transcribe() { await new Promise(r => setTimeout(r, 600)); return {text: 'The river carried the town’s bells downstream, and we followed their ringing toward the wandering star.', segments: null}; },
     watch(_t, cb) { listeners.add(cb); return () => listeners.delete(cb); },
   };
