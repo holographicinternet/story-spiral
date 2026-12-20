@@ -420,7 +420,7 @@ async function storyView(id, listenOnly) {
     let html;
     if (ts.kind === 'ended') html = `${disc('var(--ink)')}<b>The story is complete.</b><span class="clock">Every voice is revealed.</span>`;
     else if (ts.kind === 'alone') html = `<i class="disc lg ring"></i><b>Waiting for the next voice.</b><span class="clock">It passes to whoever joins the circle next.</span><span class="act"><button class="btn me-col" id="inviteBtn">Invite someone</button></span>`;
-    else if (ts.kind === 'mine') html = `${disc(ts.me.color)}<b>It’s come round to you.</b><span class="clock">${clockText()}</span><span class="act"><button class="btn me-col" id="goTurn">Take your turn</button></span>`;
+    else if (ts.kind === 'mine') html = `${disc(ts.me.color)}<b>It’s come round to you.</b><span class="clock">${clockText()}</span><span class="act"><button class="btn me-col" id="goTurn">Take your turn</button><button class="link" id="passBtn">Pass to the next voice</button></span>`;
     else if (ts.kind === 'passing') { html = `${disc(ts.holder?.color || 'var(--ink)')}<b>${esc(ts.holder?.name || 'Someone')}’s time ran out.</b><span class="clock">${clockText()}</span>`; api.tick(id).catch(() => {}); }
     else html = `${disc(ts.holder?.color || 'var(--ink)')}<b>With ${esc(ts.holder?.name || 'someone')}</b><span class="clock">${clockText()}</span><span class="act"><button class="link" id="nudge">Nudge ${esc(ts.holder?.name || '')}</button><button class="link" id="skipBtn">Skip to the next voice</button></span>`;
     b.innerHTML = html;
@@ -428,6 +428,10 @@ async function storyView(id, listenOnly) {
     if ($('inviteBtn')) $('inviteBtn').onclick = () => inviteToStory(st, players);
     if ($('skipBtn')) $('skipBtn').onclick = async () => {
       if (!confirm(`Skip ${ts.holder?.name || 'this person'}’s turn? The story moves on to the next voice in the circle.`)) return;
+      try { await api.skipTurn(id); toast('Passed to the next voice.'); await refresh(); } catch (e) { toast(errText(e)); }
+    };
+    if ($('passBtn')) $('passBtn').onclick = async () => {
+      if (!confirm('Pass your turn? The story moves on to the next voice in the circle.')) return;
       try { await api.skipTurn(id); toast('Passed to the next voice.'); await refresh(); } catch (e) { toast(errText(e)); }
     };
     if ($('nudge')) $('nudge').onclick = () => share(st.title, `It’s your turn in “${st.title}”. Listen to where it’s got to, then carry it on:`, `${location.origin}${location.pathname}${location.search}#/s/${id}`);
